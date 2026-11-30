@@ -455,9 +455,18 @@ function SaleNew() {
       || nextSaleBillNumber(sales)
     );
     setSaleDate(editingSale.saleDate || today());
-    const debt = num(editingSale.remainingAmount) > 0 || editingSale.paymentStatus === "debt" || editingSale.paymentMode === "installment";
+    const savedStatus = editingSale.paymentStatus;
+    const debt = savedStatus === "paid" || savedStatus === "debt"
+      ? savedStatus === "debt"
+      : editingSale.paymentMode === "installment"
+        || (editingSale.paymentMode !== "cash" && num(editingSale.remainingAmount) > 0);
+    const savedPaidAmount = editingSale.paidAmount ?? (
+      editingSale.remainingAmount != null
+        ? Math.max(num(editingSale.totalAmount) - num(editingSale.remainingAmount) - num(editingSale.creditApplied), 0)
+        : (debt ? 0 : num(editingSale.totalAmount))
+    );
     setPaymentStatus(debt ? "debt" : "paid");
-    setPaidAmount(String(editingSale.paidAmount ?? ""));
+    setPaidAmount(String(savedPaidAmount));
     setItems((editingSale.items || []).map((item, itemIndex) => {
       const product = products.find((row) => String(row.id) === String(item.productId));
       const unitsPerUnit = positiveUnitCount(item.unitsPerUnit ?? productPiecesPerUnit(product));
@@ -835,13 +844,11 @@ function SaleNew() {
   const subtotal = items.reduce((sum, row) => sum + lineGross(row), 0);
   const totalDiscount = items.reduce((sum, row) => sum + lineDiscount(row), 0);
   const grandTotal = Math.max(subtotal - totalDiscount, 0);
-  const paid = paymentStatus === "paid" ? grandTotal : num(paidAmount);
-  const remaining = Math.max(grandTotal - paid, 0);
+  const appliedCredit = num(editingSale?.creditApplied);
+  const payable = Math.max(grandTotal - appliedCredit, 0);
+  const paid = paymentStatus === "paid" && (!isEditMode || paidAmount === "") ? payable : num(paidAmount);
+  const remaining = Math.max(payable - paid, 0);
   const customerAdvance = Math.max(paid - grandTotal, 0);
-
-  useEffect(() => {
-    if (paymentStatus === "paid") setPaidAmount(String(grandTotal || ""));
-  }, [paymentStatus, grandTotal]);
 
   const warnIfSellingAtLoss = async (row) => {
     if (!(num(row.salePrice) > 0)) return false;
@@ -950,6 +957,7 @@ function SaleNew() {
     const invoiceNumber = finalBillNumber || finalSystemBillNumber;
     const customer = customers.find((row) => String(row.id) === String(customerId));
     const sale = {
+      ...editingSale,
       id: recordId,
       customerId,
       customerName: customer?.fullName || customer?.companyName || "",
@@ -1242,11 +1250,11 @@ function SaleNew() {
           <section className="purchase-side-card sale-payment-card">
             <div className="purchase-side-title"><WalletCards size={17} /><strong>{t.paymentStatus}</strong></div>
             <div className="purchase-payment-options">
-              <button type="button" className={paymentStatus === "paid" ? "active" : ""} onClick={() => setPaymentStatus("paid")}>{t.paidFull}</button>
-              <button type="button" className={paymentStatus === "debt" ? "active" : ""} onClick={() => { if (paymentStatus !== "debt") setPaidAmount(""); setPaymentStatus("debt"); }}>{t.debt}</button>
+              <button type="button" className={paymentStatus === "paid" ? "active" : ""} onClick={() => { if (paymentStatus !== "paid") setPaidAmount(""); setPaymentStatus("paid"); }}>{t.paidFull}</button>
+              <button type="button" className={paymentStatus === "debt" ? "active" : ""} onClick={() => { if (paymentStatus !== "debt") setPaidAmount(isEditMode ? String(paid) : ""); setPaymentStatus("debt"); }}>{t.debt}</button>
             </div>
-            {paymentStatus === "debt" && <label className="purchase-field"><span>{t.paidAmount}</span><input type="number" lang="en" min="0" step={10 ** -decimalsFor(currency)} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} /></label>}
-            <div className="purchase-payment-record"><span>{t.paid}</span><strong>{paymentStatus === "paid" ? t.paidFull : `${formatAmount(paid, currency)} ${currency}`}</strong></div>
+            {(paymentStatus === "debt" || isEditMode) && <label className="purchase-field"><span>{t.paidAmount}</span><input type="number" lang="en" min="0" step={10 ** -decimalsFor(currency)} value={paidAmount} placeholder={paymentStatus === "paid" ? String(paid) : undefined} onChange={(e) => setPaidAmount(e.target.value)} /></label>}
+            <div className="purchase-payment-record"><span>{t.paid}</span><strong>{paymentStatus === "paid" && !isEditMode ? t.paidFull : `${formatAmount(paid, currency)} ${currency}`}</strong></div>
           </section>
 
           <button className="purchase-save-mobile" type="button" disabled={savingSale} onClick={saveSale}><Check size={17} />{isEditMode ? t.update : t.save}</button>

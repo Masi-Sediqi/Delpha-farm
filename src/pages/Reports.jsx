@@ -12,11 +12,14 @@ import "./Reports.css";
 
 const reportTypes = [["purchases","خریداری"],["sales","فروشات"],["payables","تادیات"],["receivables","طلبات"],["expenses","مصارف"],["profit","مفاد"]];
 const bases = {
-  purchases:[["supplier","تأمین‌کننده"],["product","محصول"],["company","کمپنی"],["country","ساخت کشور"],["group","گروپ"],["batch","لات نمبر"],["supplierProduct","تأمین‌کننده - محصول"],["productSupplier","محصول - تأمین‌کننده"]],
-  sales:[["customer","مشتری"],["product","محصول"],["company","کمپنی"],["country","ساخت کشور"],["group","گروپ"],["batch","لات نمبر"],["customerProduct","مشتری - محصول"],["productCustomer","محصول - مشتری"]],
+  purchases:[["supplier","تأمین‌کننده"],["product","محصول"],["company","کمپنی"],["country","ساخت کشور"],["group","گروپ"],["batch","لات نمبر"],["billNumber","بل نمبر"],["supplierProduct","تأمین‌کننده - محصول"],["productSupplier","محصول - تأمین‌کننده"]],
+  sales:[["customer","مشتری"],["product","محصول"],["company","کمپنی"],["country","ساخت کشور"],["group","گروپ"],["batch","لات نمبر"],["billNumber","بل نمبر"],["customerProduct","مشتری - محصول"],["productCustomer","محصول - مشتری"]],
   saleReturns:[["customer","مشتری"],["product","محصول"]],payables:[["supplier","تأمین‌کننده"]],receivables:[["customer","مشتری"]],cashFlow:[["party","شخص / حساب"]],expenses:[["party","شخص / حساب"]],profit:[["product","محصول"],["customer","مشتری"]],dayBook:[["party","شخص / حساب"],["product","محصول"]],
 };
 const n=(v)=>Number(v)||0;
+const billNumbers = (record) => [record.billNumber, record.billNo, record.invoiceNumber, record.systemBillNumber, record.systemBillNo]
+  .map((value) => String(value ?? "").trim())
+  .filter((value) => value && value !== "-");
 const dateOf=(x)=>String(x?.purchaseDate||x?.saleDate||x?.returnDate||x?.date||x?.createdAt||"").slice(0,10);
 const money=(v)=>n(v).toLocaleString("en-US",{maximumFractionDigits:2});
 const currencyLabel=(value)=>{const code=String(value||"AFN").toUpperCase();return({AFN:"افغانی",PKR:"کلدار",USD:"دالر",EUR:"یورو"}[code]||code)};
@@ -118,8 +121,8 @@ export default function Reports(){
   useEffect(()=>{const fromInventory=inventoryEntry.current;inventoryEntry.current=false;setBasis(fromInventory?"product":(bases[reportType]||[])[0]?.[0]||"party");setBasisValue("");setReportSearch("");setShown(fromInventory)},[reportType]);
   const productMap=useMemo(()=>new Map(products.map(p=>[String(p.id),p])),[products]);
   const allRows=useMemo(()=>{
-    const prs=purchases.flatMap(p=>{const items=purchaseItems.filter(i=>String(i.purchaseId)===String(p.id));return(items.length?items:[{}]).map(i=>{const product=productMap.get(String(i.productId))||{};const quantity=n(i.receivedQuantity??i.quantity);const totalCost=n(i.lineTotal??p.totalAmount);return {...row("خریداری",p,{id:i.id,product:i.productName||product.productName,company:i.manufacturerName||product.manufacturerName,country:product.countryName||product.madeIn,group:product.groupName||product.group,batch:i.batchNo,quantity,amount:totalCost,cost:n(i.purchasePrice)*quantity}),purchaseCurrency:currencyLabel(p.currency||i.currency||product.currency),purchaseCompany:i.manufacturerName||product.manufacturerName||"-",cardNumber:p.cardNumber||p.billNumber||p.reference||p.legacyId||"-",accountName:p.supplierName||"-",productNameDari:i.productName||product.productName||"-",productNameEnglish:i.productNameEnglish||product.productNameEnglish||"-----",dateM:dateOf(p),dateS:afghanReportDate(dateOf(p)),unitCost:n(i.purchasePrice??product.purchasePrice),totalCost,expiryDate:i.expiryDate?afghanReportDate(i.expiryDate):""}})});
-    const srs=sales.flatMap(s=>{const items=s.items?.length?s.items:[null];return items.map((i,index)=>{const product=productMap.get(String(i?.productId))||{};const quantity=i?.quantity??i?.packageQuantity??0;const amount=n(i?.lineTotal??(items.length===1?s.totalAmount:0));const discountAmount=n(i?.discountAmount);const grossSale=amount+discountAmount;return {...row("فروشات",s,{id:i?.id||index,product:i?.productName||product.productName,company:i?.companyName||product.manufacturerName,country:product.countryName||product.madeIn,group:product.groupName||product.group,batch:i?.batchNo,quantity,amount,cost:n(i?.purchasePrice)*n(quantity)}),billCurrency:s.currency||"AFN",productNameDari:i?.productName||product.productName||"-",productNameEnglish:i?.productNameEnglish||product.productNameEnglish||"-",invoiceNumber:s.invoiceNumber||s.billNumber||s.systemBillNumber||"-",dateM:dateOf(s),dateS:afghanReportDate(dateOf(s)),discountPercent:n(i?.discountPercent??i?.discountRate),discountAmount,totalPrice:amount,grossSale}})});
+    const prs=purchases.flatMap(p=>{const items=purchaseItems.filter(i=>String(i.purchaseId)===String(p.id));return(items.length?items:[{}]).map(i=>{const product=productMap.get(String(i.productId))||{};const quantity=n(i.receivedQuantity??i.quantity);const totalCost=n(i.lineTotal??p.totalAmount);return {...row("خریداری",p,{id:i.id,product:i.productName||product.productName,company:i.manufacturerName||product.manufacturerName,country:product.countryName||product.madeIn,group:product.groupName||product.group,batch:i.batchNo,quantity,amount:totalCost,cost:n(i.purchasePrice)*quantity}),billNumbers:billNumbers(p),purchaseCurrency:currencyLabel(p.currency||i.currency||product.currency),purchaseCompany:i.manufacturerName||product.manufacturerName||"-",cardNumber:p.cardNumber||p.billNumber||p.reference||p.legacyId||"-",accountName:p.supplierName||"-",productNameDari:i.productName||product.productName||"-",productNameEnglish:i.productNameEnglish||product.productNameEnglish||"-----",dateM:dateOf(p),dateS:afghanReportDate(dateOf(p)),unitCost:n(i.purchasePrice??product.purchasePrice),totalCost,expiryDate:i.expiryDate?afghanReportDate(i.expiryDate):""}})});
+    const srs=sales.flatMap(s=>{const items=s.items?.length?s.items:[null];return items.map((i,index)=>{const product=productMap.get(String(i?.productId))||{};const quantity=i?.quantity??i?.packageQuantity??0;const amount=n(i?.lineTotal??(items.length===1?s.totalAmount:0));const discountAmount=n(i?.discountAmount);const grossSale=amount+discountAmount;return {...row("فروشات",s,{id:i?.id||index,product:i?.productName||product.productName,company:i?.companyName||product.manufacturerName,country:product.countryName||product.madeIn,group:product.groupName||product.group,batch:i?.batchNo,quantity,amount,cost:n(i?.purchasePrice)*n(quantity)}),billNumbers:billNumbers(s),billCurrency:s.currency||"AFN",productNameDari:i?.productName||product.productName||"-",productNameEnglish:i?.productNameEnglish||product.productNameEnglish||"-",invoiceNumber:s.invoiceNumber||s.billNumber||s.systemBillNumber||"-",dateM:dateOf(s),dateS:afghanReportDate(dateOf(s)),discountPercent:n(i?.discountPercent??i?.discountRate),discountAmount,totalPrice:amount,grossSale}})});
     const pr=purchaseReturns.map(x=>row("برگشت خریداری",x)),sr=saleReturns.map(x=>row("برگشت فروش",x)),paymentRows=supplierPayments.map(x=>row("تادیه",x)),receiptRows=customerPayments.map(x=>row("طلب",x)),cash=cashTransactions.map(x=>row(x.type==="payment"?"پرداخت نقدی":"دریافت نقدی",x)),exp=expenses.map(x=>row("مصرف",x));
     const cutoff=preset==="all"?"":to;
     const beforeCutoff=(item)=>!cutoff||!dateOf(item)||dateOf(item)<=cutoff;
@@ -151,13 +154,34 @@ export default function Reports(){
     if(reportType==="purchases")return prs;if(reportType==="sales")return srs;if(reportType==="saleReturns")return sr;if(reportType==="payables")return payableRows;if(reportType==="receivables")return receivableRows;if(reportType==="cashFlow")return[...receiptRows,...paymentRows,...cash];if(reportType==="expenses")return exp;if(reportType==="profit")return srs.map(x=>({...x,source:"مفاد",amount:x.amount-x.cost}));return[...prs,...srs,...pr,...sr,...paymentRows,...receiptRows,...cash,...exp];
   },[reportType,purchases,purchaseItems,sales,purchaseReturns,saleReturns,supplierPayments,customerPayments,cashTransactions,expenses,productMap,suppliers,customers,preset,to]);
   const basisKey=(x)=>basis==="supplierProduct"?`${x.supplier} - ${x.product}`:basis==="productSupplier"?`${x.product} - ${x.supplier}`:basis==="customerProduct"?`${x.customer} - ${x.product}`:basis==="productCustomer"?`${x.product} - ${x.customer}`:(x[basis]||(basis==="party"?x.party:""));
-  const basisOptions=useMemo(()=>[...new Set(allRows.map(basisKey).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fa")),[allRows,basis]);
-  const rows=useMemo(()=>{const query=reportSearch.trim().toLocaleLowerCase();return allRows.filter(x=>(preset==="all"||((!from||x.date>=from)&&(!to||x.date<=to)))&&(!basisValue||basisKey(x)===basisValue)&&(!query||Object.values(x).some(value=>String(value??"").toLocaleLowerCase().includes(query)))).sort((a,b)=>String(b.date).localeCompare(String(a.date)))},[allRows,preset,from,to,basisValue,basis,reportSearch]);
+  const byBillNumber = basis === "billNumber";
+  const reportSubtitle = byBillNumber
+    ? `به اساس بل نمبر · ${basisValue || "همه بل‌ها"}`
+    : `به اساس کمپنی · ${basisValue || "همه کمپنی‌ها"}`;
+  const reportBillNumber = (x) => basisValue || x.billNumbers?.[0] || "-";
+  const basisOptions=useMemo(()=>[...new Set(allRows.flatMap(x=>basis==="billNumber"?x.billNumbers||[]:[basisKey(x)]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"fa")),[allRows,basis]);
+  const rows=useMemo(()=>{const query=reportSearch.trim().toLocaleLowerCase();return allRows.filter(x=>(preset==="all"||((!from||x.date>=from)&&(!to||x.date<=to)))&&(!basisValue||(basis==="billNumber"?x.billNumbers?.includes(basisValue):basisKey(x)===basisValue))&&(!query||Object.values(x).some(value=>String(value??"").toLocaleLowerCase().includes(query)))).sort((a,b)=>String(b.date).localeCompare(String(a.date)))},[allRows,preset,from,to,basisValue,basis,reportSearch]);
   const totals=useMemo(()=>rows.reduce((a,x)=>{a[x.currency]=(a[x.currency]||0)+x.amount;return a},{}),[rows]);
   const applyPreset=(value)=>{setPreset(value);const now=new Date();let start=new Date(now),end=new Date(now);if(value==="yesterday"){start.setDate(start.getDate()-1);end=new Date(start)}if(value==="week")start=weekStart(now);if(value==="lastWeek"){end=weekStart(now);end.setDate(end.getDate()-1);start=new Date(end);start.setDate(start.getDate()-6)}if(value==="month"||value==="lastMonth"){let {jy,jm}=getAfghanToday();if(value==="lastMonth"){jm-=1;if(jm===0){jy-=1;jm=12}}start=new Date(`${afghanToGregorian(jy,jm,1)}T00:00:00Z`);if(value==="lastMonth")end=new Date(`${afghanToGregorian(jy,jm,getAfghanMonthDays(jy,jm))}T00:00:00Z`)}if(!["all","custom"].includes(value)){setFrom(iso(start));setTo(iso(end))}setShown(false)};
+  const billReport = byBillNumber && ["purchases", "sales"].includes(reportType) ? {
+    title: reportType === "sales" ? "جدول فروشات" : "جدول خریداری",
+    subtitle: reportSubtitle,
+    headers: ["#", "اسم ادویه", "مقدار", "نرخ", "مبلغ"],
+    widths: [6, 40, 16, 17, 21],
+    rows: rows.map((row, index) => {
+      const rate = reportType === "purchases" ? row.unitCost : (row.quantity ? row.grossSale / row.quantity : 0);
+      const name = basisValue ? row.productNameDari : `${row.productNameDari} · بل ${reportBillNumber(row)}`;
+      const amount = Object.keys(totals).length > 1 ? `${money(row.amount)} ${row.currency}` : money(row.amount);
+      return [index + 1, name, money(row.quantity), rate.toLocaleString("en-US", {maximumFractionDigits: 3}), amount];
+    }),
+    summaries: Object.entries(totals).map(([currency, amount]) => [
+      reportType === "sales" ? "مبلغ مجموعی فروشات" : "مبلغ مجموعی خریداری",
+      `${money(amount)} ${currency}`,
+    ]),
+  } : null;
   const getExportData=()=>{
-    if(reportType==="sales")return{title:"راپور فروشات",subtitle:`به اساس کمپنی · ${basisValue||"همه کمپنی‌ها"}`,headers:["Bill Cur","Co.Name","Product Name1","Product Name2","Inv No","Date-S","Date-G","Customer Name","Qty","% Discnt","Discnt Amnt","Total Price","Gross Sale"],rows:rows.map(x=>[x.billCurrency,x.company||"-",x.productNameDari,x.productNameEnglish,x.invoiceNumber,x.dateS,x.dateM||"-",x.party,x.quantity,x.discountPercent,x.discountAmount,x.totalPrice,x.grossSale]),widths:[12,18,34,24,14,14,14,30,12,12,16,16,16]};
-    if(reportType==="purchases")return{title:"راپور خریداری",subtitle:`به اساس کمپنی · ${basisValue||"همه کمپنی‌ها"}`,headers:["Bill Cur","Co.Name","Card No","Date-S","Date-G","Account Name","Product Name1","Product Name2","Unit Cost","Qty","Total Cost","Expiry Date"],rows:rows.map(x=>[x.purchaseCurrency,x.purchaseCompany,x.cardNumber,x.dateS,x.dateM||"-",x.accountName,x.productNameDari,x.productNameEnglish,x.unitCost,x.quantity,x.totalCost,x.expiryDate]),widths:[12,18,20,14,14,32,36,26,16,12,18,18]};
+    if(reportType==="sales")return{title:"راپور فروشات",subtitle:reportSubtitle,headers:["Bill Cur","Co.Name","Product Name1","Product Name2","Inv No","Date-S","Date-G","Customer Name","Qty","% Discnt","Discnt Amnt","Total Price","Gross Sale"],rows:rows.map(x=>[x.billCurrency,x.company||"-",x.productNameDari,x.productNameEnglish,byBillNumber?reportBillNumber(x):x.invoiceNumber,x.dateS,x.dateM||"-",x.party,x.quantity,x.discountPercent,x.discountAmount,x.totalPrice,x.grossSale]),widths:[12,18,34,24,14,14,14,30,12,12,16,16,16]};
+    if(reportType==="purchases")return{title:"راپور خریداری",subtitle:reportSubtitle,headers:["Bill Cur","Co.Name",byBillNumber?"Bill No":"Card No","Date-S","Date-G","Account Name","Product Name1","Product Name2","Unit Cost","Qty","Total Cost","Expiry Date"],rows:rows.map(x=>[x.purchaseCurrency,x.purchaseCompany,byBillNumber?reportBillNumber(x):x.cardNumber,x.dateS,x.dateM||"-",x.accountName,x.productNameDari,x.productNameEnglish,x.unitCost,x.quantity,x.totalCost,x.expiryDate]),widths:[12,18,20,14,14,32,36,26,16,12,18,18]};
     const headers=["#","تاریخ شمسی","تاریخ میلادی","مرجع","نوع","شخص / حساب","محصول"];if(measure!=="amount")headers.push("تعداد");if(measure!=="quantity")headers.push("مبلغ","واحد پول");
     const genericRows=rows.map((x,index)=>{const values=[index+1,formatAfghanDate(x.date)||x.date||"-",x.date||"-",x.reference,x.source,x.party,x.product||"-"];if(measure!=="amount")values.push(x.quantity);if(measure!=="quantity")values.push(x.amount,x.currency);return values});
     return{title:reportTypes.find(([key])=>key===reportType)?.[1]||"راپور",subtitle:`${preset==="all"?"تمام دوره‌ها":`${formatAfghanDate(from)} تا ${formatAfghanDate(to)}`} · ${basisValue||"همه"}`,headers,rows:genericRows,widths:[8,14,14,18,16,28,28,...(measure!=="amount"?[12]:[]),...(measure!=="quantity"?[16,12]:[])]};
@@ -166,11 +190,11 @@ export default function Reports(){
   const downloadPdf=async()=>{
     if(pdfProgress!==null)return;
     // Render a dedicated, paginated document rather than shrinking the on-screen table.
-    const data=getExportData();
+    const data=billReport || getExportData();
     const wide=data.headers.length>=11;
-    const pageWidth=wide?1480:1100;
-    const paper=wide?"a3":"a4";
-    const pageSize=wide?13:19;
+    const pageWidth=billReport?760:wide?1480:1100;
+    const paper=billReport?"letter":wide?"a3":"a4";
+    const pageSize=billReport?22:wide?13:19;
     const pages=Math.max(1,Math.ceil(data.rows.length/pageSize));
     // A screenshot per page is costly. Prevent huge requests from locking up the browser.
     const MAX_PDF_PAGES=120;
@@ -204,16 +228,29 @@ export default function Reports(){
       .apg-pdf-page :is(.pagination,.pagination-controls,.table-pagination,.table-footer,.dataTables_paginate,.dataTables_info,.MuiTablePagination-root,.ant-pagination,.ag-paging-panel,[role="navigation"],[aria-label*="pagination" i],[class*="pagination" i],[class*="pager" i],[class*="rows-per-page" i],[class*="rowsPerPage" i]) { display:none!important; }
       .apg-pdf-foot { margin-top:14px;padding-top:8px;border-top:1px solid #c7d5cf;display:flex;justify-content:space-between;font-size:11px;color:#64748b; }
     `;
+    if (billReport) style.textContent += `
+      .report-bill-page {padding:16px 120px 12px;color:#002060;letter-spacing:normal;}
+      .report-bill-page .apg-pdf-title {display:block;text-align:center;border:0;padding:0;margin:0 0 8px;}
+      .report-bill-page .apg-pdf-title h2 {font-size:17px;color:#002060;margin:0 0 3px;}
+      .report-bill-page .apg-pdf-title p {font-size:12px;color:#002060;}
+      .report-bill-page .apg-pdf-table :is(th,td) {border:1px solid #222;padding:4px 5px;color:#002060;font-size:12px;font-weight:700;line-height:1.35;}
+      .report-bill-page .apg-pdf-table thead th {background:#d9d9d9;padding-block:9px;}
+      .report-bill-page .apg-pdf-table tbody tr td {background:#fff;}
+      .report-bill-page .apg-pdf-table tbody td:nth-child(2) {text-align:right;}
+      .report-bill-page .apg-pdf-table tfoot th {background:#fff;border:0;font-size:15px;}
+      .report-bill-page .apg-pdf-table tfoot td {background:#d9d9d9;border:0;border-bottom:3px double #222;}
+    `;
     sheet.appendChild(style);
     const create=(tag,text,className)=>{const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=String(text??"-");return el};
     // Restrict rows per page so no item is cut at a paper boundary.
     const weights=(data.widths||[]).slice(0,data.headers.length);
     const totalWeight=weights.reduce((sum,value)=>sum+(Number(value)||1),0);
     const makePage=(index)=>{
-      const page=create("section",undefined,"apg-pdf-page");
+      const page=create("section",undefined,billReport?"apg-pdf-page report-bill-page":"apg-pdf-page");
       const heading=create("div",undefined,"apg-pdf-title");
       const name=create("div");name.append(create("h2",data.title),create("p",data.subtitle));
-      heading.append(name,create("div",`تعداد: ${data.rows.length}  |  صفحه ${index+1} از ${pages}`,"apg-pdf-meta"));
+      if (billReport) heading.append(name);
+      else heading.append(name,create("div",`تعداد: ${data.rows.length}  |  صفحه ${index+1} از ${pages}`,"apg-pdf-meta"));
       page.appendChild(heading);
       const table=create("table",undefined,"apg-pdf-table");
       const cols=create("colgroup");
@@ -226,13 +263,26 @@ export default function Reports(){
       const batch=data.rows.slice(index*pageSize,(index+1)*pageSize);
       if(!batch.length){const tr=create("tr"),td=create("td","برای این فیلتر ریکاردی یافت نشد.");td.colSpan=data.headers.length;tr.appendChild(td);body.appendChild(tr)}
       batch.forEach(record=>{const tr=create("tr");record.forEach(value=>{const td=create("td",value===""?"-":value);if(typeof value==="number"||/^[\d.,%/ -]+$/.test(String(value??"")))td.classList.add("apg-pdf-ltr");tr.appendChild(td)});body.appendChild(tr)});
-      table.appendChild(body);page.appendChild(table);
+      table.appendChild(body);
+      if (billReport && index === pages - 1 && billReport.summaries.length) {
+        const totalsFoot = create("tfoot");
+        billReport.summaries.forEach(([label, amount]) => {
+          const tr = create("tr");
+          const summaryLabel = create("th", label);
+          summaryLabel.colSpan = 4;
+          tr.append(summaryLabel, create("td", amount, "apg-pdf-ltr"));
+          totalsFoot.append(tr);
+        });
+        table.append(totalsFoot);
+      }
+      page.appendChild(table);
       const foot=create("footer",undefined,"apg-pdf-foot");foot.append(create("span","APG Medicine Management"),create("span",`صفحه ${index+1} / ${pages}`));page.appendChild(foot);
+      if (billReport && pages === 1) foot.remove();
       return page;
     };
     // Capture every page while it is in the visible rendering area. Offscreen
     // positioning produces blank canvases in Chromium/Edge on some systems.
-    const pdf=new jsPDF({unit:"mm",format:paper,orientation:"landscape",compress:true});
+    const pdf=new jsPDF({unit:"mm",format:paper,orientation:billReport?"portrait":"landscape",compress:true});
     const paperWidth=pdf.internal.pageSize.getWidth();
     const paperHeight=pdf.internal.pageSize.getHeight();
     const originalOverflow=document.documentElement.style.overflow;
@@ -266,7 +316,8 @@ export default function Reports(){
           foreignObjectRendering:true,
           scale:1,useCORS:true,backgroundColor:"#ffffff",logging:false,
           scrollX:0,scrollY:0,windowWidth:Math.max(window.innerWidth,pageWidth),
-          width:pageWidth,height:Math.ceil(page.getBoundingClientRect().height)
+          x:billReport?8:0,width:billReport?pageWidth-16:pageWidth,
+          height:Math.ceil(page.getBoundingClientRect().height)
         });
         if(canvas.width===0||canvas.height===0)throw new Error("PDF page canvas is empty");
         if(pdfCancelRef.current){canvas.width=0;canvas.height=0;page.remove();break;}
@@ -316,14 +367,29 @@ export default function Reports(){
     </section>
     {shown&&<section className={`report-sheet ${reportType==="sales"?"report-sheet-sales":""} ${reportType==="purchases"?"report-sheet-purchases":""}`}>
       <div className="report-sheet-tools no-print"><button onClick={downloadPdf} disabled={pdfProgress!==null}><Printer size={16}/> {pdfProgress ? `PDF ${pdfProgress.current}/${pdfProgress.total}` : "PDF"}</button><button onClick={exportExcel}><FileSpreadsheet size={16}/> Excel</button><button onClick={exportCsv}><Download size={16}/> CSV</button><label className="report-search-box"><Search size={15}/><input value={reportSearch} onChange={e=>setReportSearch(e.target.value)} placeholder="جستجو در راپور..." aria-label="جستجو در راپور"/></label></div>
+      {billReport ? <div className="report-bill-preview">
+        <h2>{billReport.title}</h2>
+        <p>{billReport.subtitle}</p>
+        <table>
+          <colgroup>{billReport.widths.map((width) => <col key={width} style={{width:`${width}%`}} />)}</colgroup>
+          <thead><tr>{billReport.headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{billReport.rows.length ? billReport.rows.map(([number, name, quantity, rate, amount]) =>
+            <tr key={number}><td>{number}</td><td>{name}</td><td>{quantity}</td><td>{rate}</td><td>{amount}</td></tr>
+          ) : <tr><td colSpan={5}>برای این فیلتر ریکاردی یافت نشد.</td></tr>}</tbody>
+          {billReport.summaries.length > 0 && <tfoot>{billReport.summaries.map(([label, amount]) =>
+            <tr key={amount}><th colSpan={4} scope="row">{label}</th><td dir="ltr">{amount}</td></tr>
+          )}</tfoot>}
+        </table>
+      </div> : <>
       <header>
-        {reportType==="sales" ? <div className="report-sales-title"><h2>راپور فروشات</h2><p>به اساس کمپنی · {basisValue||"همه کمپنی‌ها"}</p></div> : reportType==="purchases" ? <div className="report-purchases-title"><h2>راپور خریداری</h2><p>به اساس کمپنی · {basisValue||"همه کمپنی‌ها"}</p></div> : <div><h2>{reportTypes.find(([k])=>k===reportType)?.[1]}</h2><p>{preset==="all"?"تمام دوره‌ها":`${formatAfghanDate(from)} تا ${formatAfghanDate(to)}`} · {basisValue||"همه"}</p></div>}
+        {reportType==="sales" ? <div className="report-sales-title"><h2>راپور فروشات</h2><p>{reportSubtitle}</p></div> : reportType==="purchases" ? <div className="report-purchases-title"><h2>راپور خریداری</h2><p>{reportSubtitle}</p></div> : <div><h2>{reportTypes.find(([k])=>k===reportType)?.[1]}</h2><p>{preset==="all"?"تمام دوره‌ها":`${formatAfghanDate(from)} تا ${formatAfghanDate(to)}`} · {basisValue||"همه"}</p></div>}
         <div className="report-number">تعداد: {rows.length}</div>
       </header>
       <div className="report-table-wrap">
-        {reportType==="sales" ? <table className="report-sales-table"><thead><tr><th>اسعار بل<br/><small>(Bill Cur)</small></th><th>کمپنی<br/><small>(Co.Name)</small></th><th>نام جنس دری<br/><small>(Product Name1)</small></th><th>نام جنس انگلیسی<br/><small>(Product Name2)</small></th><th>نمبر بل<br/><small>(Inv No)</small></th><th>تاریخ-ش<br/><small>(Date-S)</small></th><th>تاریخ میلادی<br/><small>(Date-G)</small></th><th>نام مشتری<br/><small>(Customer Name)</small></th><th>مقدار<br/><small>(Qty)</small></th><th>% تخفیف<br/><small>(% Discnt)</small></th><th>مبلغ تخفیف<br/><small>(Discnt Amnt)</small></th><th>جمله قیمت<br/><small>(Total Price)</small></th><th>فروش ناخالص<br/><small>(Gross Sale)</small></th></tr></thead><tbody>{rows.length?rows.map((x)=><tr key={x.id}><td>{x.billCurrency}</td><td>{x.company||"-"}</td><td>{x.productNameDari}</td><td>{x.productNameEnglish}</td><td>{x.invoiceNumber}</td><td dir="ltr">{x.dateS}</td><td dir="ltr">{x.dateM||"-"}</td><td>{x.party}</td><td className="number-cell">{money(x.quantity)}</td><td className="number-cell">{money(x.discountPercent)}</td><td className="number-cell">{money(x.discountAmount)}</td><td className="number-cell">{money(x.totalPrice)}</td><td className="number-cell">{money(x.grossSale)}</td></tr>):<tr><td colSpan={reportType === "sales" ? 13 : 12} className="empty-report">برای این فیلتر ریکاردی یافت نشد.</td></tr>}</tbody></table> : reportType==="purchases" ? <table className="report-purchases-table"><thead><tr><th>اسعار<br/><small>(Cur)</small></th><th>کمپنی<br/><small>(Co.Name)</small></th><th>کارت نمبر<br/><small>(Card No)</small></th><th>تاریخ-ش<br/><small>(Date-S)</small></th><th>تاریخ میلادی<br/><small>(Date-G)</small></th><th>نام حساب<br/><small>(Account Name)</small></th><th>نام جنس دری<br/><small>(Product Name1)</small></th><th>نام جنس انگلیسی<br/><small>(Product Name2)</small></th><th>نرخ خرید<br/><small>(Unit Cost)</small></th><th>مقدار<br/><small>(Qty)</small></th><th>جمله قیمت<br/><small>(Total Cost)</small></th><th>تاریخ انقضاء<br/><small>(Expiry Date)</small></th></tr></thead><tbody>{rows.length?rows.map((x)=><tr key={x.id}><td>{x.purchaseCurrency}</td><td>{x.purchaseCompany}</td><td>{x.cardNumber}</td><td dir="ltr">{x.dateS}</td><td dir="ltr">{x.dateM||"-"}</td><td>{x.accountName}</td><td>{x.productNameDari}</td><td>{x.productNameEnglish}</td><td className="number-cell">{money(x.unitCost)}</td><td className="number-cell">{money(x.quantity)}</td><td className="number-cell">{money(x.totalCost)}</td><td dir="ltr">{x.expiryDate}</td></tr>):<tr><td colSpan={reportType === "sales" ? 13 : 12} className="empty-report">برای این فیلتر ریکاردی یافت نشد.</td></tr>}</tbody></table> : <table><thead><tr><th>#</th><th>تاریخ شمسی</th><th>تاریخ میلادی</th><th>مرجع</th><th>نوع</th><th>شخص / حساب</th><th>محصول</th>{measure!=="amount"&&<th>تعداد</th>}{measure!=="quantity"&&<><th>مبلغ</th><th>واحد پول</th></>}</tr></thead><tbody>{rows.length?rows.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{formatAfghanDate(x.date)||x.date||"-"}</td><td dir="ltr">{x.date||"-"}</td><td>{x.reference}</td><td>{x.source}</td><td>{x.party}</td><td>{x.product||"-"}</td>{measure!=="amount"&&<td>{money(x.quantity)}</td>}{measure!=="quantity"&&<><td>{money(x.amount)}</td><td>{x.currency}</td></>}</tr>):<tr><td colSpan={measure==="amount"?9:measure==="quantity"?8:10} className="empty-report">برای این فیلتر ریکاردی یافت نشد.</td></tr>}</tbody></table>}
+        {reportType==="sales" ? <table className="report-sales-table"><thead><tr><th>اسعار بل<br/><small>(Bill Cur)</small></th><th>کمپنی<br/><small>(Co.Name)</small></th><th>نام جنس دری<br/><small>(Product Name1)</small></th><th>نام جنس انگلیسی<br/><small>(Product Name2)</small></th><th>نمبر بل<br/><small>(Inv No)</small></th><th>تاریخ-ش<br/><small>(Date-S)</small></th><th>تاریخ میلادی<br/><small>(Date-G)</small></th><th>نام مشتری<br/><small>(Customer Name)</small></th><th>مقدار<br/><small>(Qty)</small></th><th>% تخفیف<br/><small>(% Discnt)</small></th><th>مبلغ تخفیف<br/><small>(Discnt Amnt)</small></th><th>جمله قیمت<br/><small>(Total Price)</small></th><th>فروش ناخالص<br/><small>(Gross Sale)</small></th></tr></thead><tbody>{rows.length?rows.map((x)=><tr key={x.id}><td>{x.billCurrency}</td><td>{x.company||"-"}</td><td>{x.productNameDari}</td><td>{x.productNameEnglish}</td><td>{byBillNumber?reportBillNumber(x):x.invoiceNumber}</td><td dir="ltr">{x.dateS}</td><td dir="ltr">{x.dateM||"-"}</td><td>{x.party}</td><td className="number-cell">{money(x.quantity)}</td><td className="number-cell">{money(x.discountPercent)}</td><td className="number-cell">{money(x.discountAmount)}</td><td className="number-cell">{money(x.totalPrice)}</td><td className="number-cell">{money(x.grossSale)}</td></tr>):<tr><td colSpan={reportType === "sales" ? 13 : 12} className="empty-report">برای این فیلتر ریکاردی یافت نشد.</td></tr>}</tbody></table> : reportType==="purchases" ? <table className="report-purchases-table"><thead><tr><th>اسعار<br/><small>(Cur)</small></th><th>کمپنی<br/><small>(Co.Name)</small></th><th>{byBillNumber?"بل نمبر":"کارت نمبر"}<br/><small>{byBillNumber?"(Bill No)":"(Card No)"}</small></th><th>تاریخ-ش<br/><small>(Date-S)</small></th><th>تاریخ میلادی<br/><small>(Date-G)</small></th><th>نام حساب<br/><small>(Account Name)</small></th><th>نام جنس دری<br/><small>(Product Name1)</small></th><th>نام جنس انگلیسی<br/><small>(Product Name2)</small></th><th>نرخ خرید<br/><small>(Unit Cost)</small></th><th>مقدار<br/><small>(Qty)</small></th><th>جمله قیمت<br/><small>(Total Cost)</small></th><th>تاریخ انقضاء<br/><small>(Expiry Date)</small></th></tr></thead><tbody>{rows.length?rows.map((x)=><tr key={x.id}><td>{x.purchaseCurrency}</td><td>{x.purchaseCompany}</td><td>{byBillNumber?reportBillNumber(x):x.cardNumber}</td><td dir="ltr">{x.dateS}</td><td dir="ltr">{x.dateM||"-"}</td><td>{x.accountName}</td><td>{x.productNameDari}</td><td>{x.productNameEnglish}</td><td className="number-cell">{money(x.unitCost)}</td><td className="number-cell">{money(x.quantity)}</td><td className="number-cell">{money(x.totalCost)}</td><td dir="ltr">{x.expiryDate}</td></tr>):<tr><td colSpan={reportType === "sales" ? 13 : 12} className="empty-report">برای این فیلتر ریکاردی یافت نشد.</td></tr>}</tbody></table> : <table><thead><tr><th>#</th><th>تاریخ شمسی</th><th>تاریخ میلادی</th><th>مرجع</th><th>نوع</th><th>شخص / حساب</th><th>محصول</th>{measure!=="amount"&&<th>تعداد</th>}{measure!=="quantity"&&<><th>مبلغ</th><th>واحد پول</th></>}</tr></thead><tbody>{rows.length?rows.map((x,i)=><tr key={x.id}><td>{i+1}</td><td>{formatAfghanDate(x.date)||x.date||"-"}</td><td dir="ltr">{x.date||"-"}</td><td>{x.reference}</td><td>{x.source}</td><td>{x.party}</td><td>{x.product||"-"}</td>{measure!=="amount"&&<td>{money(x.quantity)}</td>}{measure!=="quantity"&&<><td>{money(x.amount)}</td><td>{x.currency}</td></>}</tr>):<tr><td colSpan={measure==="amount"?9:measure==="quantity"?8:10} className="empty-report">برای این فیلتر ریکاردی یافت نشد.</td></tr>}</tbody></table>}
       </div>
       {reportType==="sales" ? <footer><div><span>مجموع جمله قیمت</span><strong>{money(rows.reduce((sum,item)=>sum+n(item.totalPrice),0))} AFN</strong></div><div><span>مجموع فروش ناخالص</span><strong>{money(rows.reduce((sum,item)=>sum+n(item.grossSale),0))} AFN</strong></div><div><span>مجموع تخفیف</span><strong>{money(rows.reduce((sum,item)=>sum+n(item.discountAmount),0))} AFN</strong></div></footer> : reportType==="purchases" ? <footer><div><span>مجموع جمله قیمت</span><strong>{money(rows.reduce((sum,item)=>sum+n(item.totalCost),0))}</strong></div><div><span>مجموع مقدار</span><strong>{money(rows.reduce((sum,item)=>sum+n(item.quantity),0))}</strong></div></footer> : measure!=="quantity"&&<footer>{Object.entries(totals).map(([currency,value])=><div key={currency}><span>مجموع {currency}</span><strong>{money(value)} {currency}</strong></div>)}</footer>}
+      </>}
     </section>}
   </div>;
 }

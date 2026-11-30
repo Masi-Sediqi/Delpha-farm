@@ -49,13 +49,15 @@ export async function downloadAccountExcel(rows, filename) {
 }
 
 export async function downloadAccountPDF(rows, title, filename) {
-  const el = document.createElement('div');
-  el.innerHTML = reportMarkup(rows,title);
-  el.style.cssText = 'position:absolute;left:0;top:0;width:1040px;background:white;z-index:-1';
-  document.body.append(el);
-  try {
-    const mod = await import('html2pdf.js');
-    const html2pdf = mod.default || mod;
-    await html2pdf().set({margin:6,filename:`${filename}.pdf`,html2canvas:{scale:1.6,useCORS:true},jsPDF:{orientation:'landscape',unit:'mm',format:'a4'},pagebreak:{mode:['css','legacy']}}).from(el).save();
-  } finally { el.remove(); }
+  const { default: html2pdf } = await import('html2pdf.js');
+  const report = document.createElement('div');
+  report.style.letterSpacing = 'normal';
+  report.innerHTML = reportMarkup(rows, title);
+  await html2pdf().set({
+    margin: 6,
+    filename: `${filename}.pdf`,
+    html2canvas: {scale: 1.6, useCORS: true, backgroundColor: '#ffffff'},
+    jsPDF: {orientation: 'landscape', unit: 'mm', format: 'a4'},
+    pagebreak: {mode: ['css', 'legacy'], avoid: 'tr'},
+  }).from(report).save();
 }

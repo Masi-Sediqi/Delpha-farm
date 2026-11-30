@@ -69,6 +69,7 @@ const translations = {
     movements: "Movements",
     product: "Medicine",
     cartonSize: "Carton Size",
+    stockInCartons: "Stock in Cartons",
     manufacturer: "Manufacturer",
     currentStock: "Current Stock",
     totalIn: "Total In",
@@ -126,6 +127,7 @@ const translations = {
     currentPieces: "دانه فعلی",
     receivedPieces: "دانه داخل",
     issuedPieces: "دانه خارج",
+    inventoryQuantityHeaders: ["مقدار فعلی", "مقدار خرید", "مقدار فروش"],
     search: "جستجوی دوا، سایز کارتن یا شرکت سازنده...",
     all: "همه",
     available: "موجود",
@@ -135,6 +137,7 @@ const translations = {
     movements: "حرکات موجودی",
     product: "نام دوا",
     cartonSize: "سایز کارتن",
+    stockInCartons: "موجود به کارتن",
     manufacturer: "شرکت سازنده",
     currentStock: "موجودی فعلی",
     totalIn: "مجموع داخل",
@@ -201,6 +204,7 @@ const translations = {
     movements: "د موجودۍ حرکتونه",
     product: "درمل",
     cartonSize: "د کارتن سایز",
+    stockInCartons: "موجودي په کارتنونو",
     manufacturer: "تولیدوونکی",
     currentStock: "اوسنۍ موجودي",
     totalIn: "ټول داخل",
@@ -362,6 +366,14 @@ export default function Inventory() {
   const [adjustSaving, setAdjustSaving] = useState(false);
   const adjustNumber = useMemo(() => `ADJ${String(new Set(stockMovements.filter((item) => item.referenceType === "adjustment").map((item) => item.referenceNumber || item.referenceId)).size + 1).padStart(5, "0")}`, [stockMovements]);
   const updateAdjustmentRow = (id, patch) => setAdjustRows((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row));
+  const updateAdjustmentQuantity = (row, field, value) => {
+    const otherField = field === "add" ? "subtract" : "add";
+    const quantities = { [field]: value, [otherField]: value ? "" : row[otherField] };
+    let details = "";
+    if (Number(quantities.add) > 0) details = "مقدار اصلاحیه افزود گردید";
+    if (Number(quantities.subtract) > 0) details = "مقدار اصلاحیه کسر گردید";
+    updateAdjustmentRow(row.id, { ...quantities, details });
+  };
   const saveAdjustment = async () => {
     const prepared = adjustRows.filter((row) => row.productId || row.add || row.subtract || row.details.trim());
     if (!prepared.length) return notify("حداقل یک جنس را برای اصلاح انتخاب کنید.", "warning");
@@ -421,13 +433,13 @@ export default function Inventory() {
     };
   }, [reportMenu]);
 
-  const downloadInventoryExcel = async ({ title, subtitle, headers, rows, filename, reportSheets }) => {
+  const downloadInventoryExcel = async ({ title, subtitle, headers, rows, filename, numberFormats, reportSheets }) => {
     if (reportExporting) return;
     setReportExporting(true);
     try {
       const { default: ExcelJS } = await import("exceljs");
       const workbook = new ExcelJS.Workbook();
-      const sheets = reportSheets || [{ title, subtitle, headers, rows }];
+      const sheets = reportSheets || [{ title, subtitle, headers, rows, numberFormats }];
       sheets.forEach((sheetData, index) => {
         const sheetTitle = sheetData.title || title;
         const worksheet = workbook.addWorksheet(sheetTitle.replace(/[\\/*?:\[\]]/g, " ").slice(0, 31) || `Inventory ${index + 1}`, { views: [{ rightToLeft: direction === "rtl" }] });
@@ -453,6 +465,9 @@ export default function Inventory() {
         (sheetData.dateColumns || []).forEach((column) => {
           worksheet.getColumn(column).numFmt = "yyyy-mm-dd";
         });
+        Object.entries(sheetData.numberFormats || {}).forEach(([column, format]) => {
+          worksheet.getColumn(Number(column)).numFmt = format;
+        });
       });
       const data = await workbook.xlsx.writeBuffer();
       const url = URL.createObjectURL(new Blob([data], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -474,22 +489,29 @@ export default function Inventory() {
 
   const exportCurrentInventory = () => {
     if (!filteredRows.length) return notify(t.noData, "warning");
+    const quantityHeaders = t.inventoryQuantityHeaders || [t.currentPieces, t.receivedPieces, t.issuedPieces];
     return downloadInventoryExcel({
       title: t.inventoryReport,
       subtitle: t.stockOverviewHint,
-      headers: [t.product, t.cartonSize, t.manufacturer, t.currentPieces, t.receivedPieces, t.issuedPieces, t.purchaseCurrency, t.purchasePrice, t.salePrice, t.status],
-      rows: filteredRows.map((row) => [
-        row.product.productName || "—",
-        row.product.cartonSize || row.product.piecesPerUnit || "—",
-        row.manufacturer,
-        stockNumber(row.stock),
-        stockNumber(row.totals.quantityIn),
-        stockNumber(row.totals.quantityOut),
-        String(row.product.purchaseCurrency || row.product.unit || "AFN").toUpperCase(),
-        Number(row.product.purchasePrice || 0),
-        Number(row.product.salePrice || 0),
-        row.stock > 0 ? t.inStock : t.noStock,
-      ]),
+      headers: [t.product, t.cartonSize, t.stockInCartons, t.manufacturer, ...quantityHeaders, t.purchaseCurrency, t.purchasePrice, t.salePrice, t.status],
+      numberFormats: { 3: "#,##0.####" },
+      rows: filteredRows.map((row) => {
+        const cartonSize = stockNumber(row.product.cartonSize || row.product.piecesPerUnit);
+        const currentStock = stockNumber(row.stock);
+        return [
+          row.product.productName || "—",
+          cartonSize > 0 ? cartonSize : "—",
+          cartonSize > 0 ? currentStock / cartonSize : "—",
+          row.manufacturer,
+          currentStock,
+          stockNumber(row.totals.quantityIn),
+          stockNumber(row.totals.quantityOut),
+          String(row.product.purchaseCurrency || row.product.unit || "AFN").toUpperCase(),
+          Number(row.product.purchasePrice || 0),
+          Number(row.product.salePrice || 0),
+          row.stock > 0 ? t.inStock : t.noStock,
+        ];
+      }),
       filename: `inventory-report-${todayDateValue().replaceAll("/", "-")}.xlsx`,
     });
   };
@@ -576,6 +598,8 @@ export default function Inventory() {
   }, []);
 
   const manufacturerName = (product) => {
+    const name = product.manufacturerName || product.companyName;
+    if (name) return name;
     const id = product.manufacturerId || product.companyId;
     const row = manufacturers.find((item) => String(item.id) === String(id));
     return row?.name || row?.companyName || product.company || "—";
@@ -687,8 +711,8 @@ export default function Inventory() {
         <div className="inventory-adjust-table-wrap"><table className="inventory-adjust-table"><thead><tr><th>نام جنس</th><th>موجود</th><th>افزودن +</th><th>کسر -</th><th>تفصیلات</th><th></th></tr></thead><tbody>{adjustRows.map((row) => <tr key={row.id}>
           <td><PartySearchSelect records={products} partyType="product" portal language={language} placeholder="انتخاب جنس..." value={row.productId} onChange={(id) => updateAdjustmentRow(row.id, { productId: id })}/></td>
           <td>{row.productId ? getProductStock(stockMovements, row.productId, 0).toLocaleString("en-US") : "0"}</td>
-          <td><input aria-label="افزودن" type="number" lang="en" min="0" step="1" value={row.add} onChange={(event) => updateAdjustmentRow(row.id, { add: event.target.value, subtract: event.target.value ? "" : row.subtract })}/></td>
-          <td><input aria-label="کسر" type="number" lang="en" min="0" step="1" value={row.subtract} onChange={(event) => updateAdjustmentRow(row.id, { subtract: event.target.value, add: event.target.value ? "" : row.add })}/></td>
+          <td><input aria-label="افزودن" type="number" lang="en" min="0" step="1" value={row.add} onChange={(event) => updateAdjustmentQuantity(row, "add", event.target.value)}/></td>
+          <td><input aria-label="کسر" type="number" lang="en" min="0" step="1" value={row.subtract} onChange={(event) => updateAdjustmentQuantity(row, "subtract", event.target.value)}/></td>
           <td><textarea aria-label="تفصیلات" rows="2" maxLength={300} value={row.details} onChange={(event) => updateAdjustmentRow(row.id, { details: event.target.value })}/></td>
           <td><button type="button" aria-label="حذف ردیف" onClick={() => setAdjustRows((rows) => rows.length === 1 ? [newAdjustmentRow()] : rows.filter((item) => item.id !== row.id))}><X size={15}/></button></td>
         </tr>)}</tbody></table></div>

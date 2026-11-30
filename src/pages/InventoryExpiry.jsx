@@ -85,7 +85,7 @@ export default function InventoryExpiry() {
   const columns = [t.medicine, t.manufacturer, t.madeIn, t.batch, t.purchase, t.expiry, t.days, t.remainingMonths, t.qty, t.status];
   const exportRows = () => visibleRows.map((row) => [
     row.productName, row.company, row.country, row.batchNo,
-    formatAfghanDate(row.purchaseDate), formatAfghanDate(row.expiryDate), row.days ?? "", row.days === null ? "" : +(row.days / 30.44).toFixed(1),
+    formatAfghanDate(row.purchaseDate), row.expiryDate, row.days ?? "", row.days === null ? "" : +(row.days / 30.44).toFixed(1),
     row.available, t[row.status],
   ]);
   const exportExcel = async () => {
@@ -146,7 +146,7 @@ export default function InventoryExpiry() {
     <div className="expiry-count"><FileText size={16}/> {t.total}: <strong>{visibleRows.length.toLocaleString("en-US")}</strong></div>
     <div className="expiry-table-scroll"><table className="expiry-table"><thead><tr><th>#</th><th>{t.medicine}</th><th>{t.manufacturer}</th><th>{t.madeIn}</th><th>{t.batch}</th><th>{t.purchase}</th><th>{t.expiry}</th><th>{t.days}</th><th>{t.remainingMonths}</th><th>{t.qty}</th><th>{t.status}</th></tr></thead><tbody>
       {visibleRows.map((row, index) => <tr key={`${row.productId}-${row.batchNo}-${index}`} onClick={() => navigate(`/product-detail/${row.productId}`)}>
-        <td>{index + 1}</td><td className="expiry-medicine">{row.productName}</td><td>{row.company || "—"}</td><td>{row.country || "—"}</td><td>{row.batchNo}</td><td>{formatAfghanDate(row.purchaseDate || "—")}</td><td>{formatAfghanDate(row.expiryDate || "—")}</td><td>{row.days ?? "—"}</td><td>{row.days === null ? "—" : (row.days / 30.44).toFixed(1)}</td><td>{row.available.toLocaleString("en-US")}</td><td><span className={`expiry-status ${row.status}`}>{t[row.status]}</span></td>
+        <td>{index + 1}</td><td className="expiry-medicine">{row.productName}</td><td>{row.company || "—"}</td><td>{row.country || "—"}</td><td>{row.batchNo}</td><td>{formatAfghanDate(row.purchaseDate || "—")}</td><td dir="ltr">{row.expiryDate || "—"}</td><td>{row.days ?? "—"}</td><td>{row.days === null ? "—" : (row.days / 30.44).toFixed(1)}</td><td>{row.available.toLocaleString("en-US")}</td><td><span className={`expiry-status ${row.status}`}>{t[row.status]}</span></td>
       </tr>)}
       {!visibleRows.length && <tr><td className="expiry-no-results" colSpan={11}>{t.none}</td></tr>}
     </tbody></table></div>
