@@ -287,6 +287,7 @@ function PurchaseNew() {
   const [currency, setCurrency] = useState("AFN");
   const [saleCurrency, setSaleCurrency] = useState("AFN");
   const [billNumber, setBillNumber] = useState("");
+  const [batchNumber, setBatchNumber] = useState("");
   const [systemBillNumber, setSystemBillNumber] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(today());
   const [paymentStatus, setPaymentStatus] = useState("paid");
@@ -438,6 +439,7 @@ function PurchaseNew() {
     setCurrency(purchase.purchaseCurrency || purchase.currency || "AFN");
     setSaleCurrency((purchase.saleCurrency || "AFN").toUpperCase());
     setBillNumber(purchase.billNumber || purchase.billNo || purchase.invoiceNumber || "");
+    setBatchNumber(purchase.batchNumber ?? purchase.batchNo ?? "");
     setSystemBillNumber(purchase.systemBillNumber || purchase.systemBillNo || nextSequentialPurchaseBill(purchases));
     setPurchaseDate(purchase.purchaseDate || purchase.date || String(purchase.createdAt || "").slice(0, 10) || today());
     const hasDebt = num(purchase.remainingAmount || purchase.remaining || 0) > 0 || purchase.paymentStatus === "debt" || purchase.paymentMode === "installment";
@@ -745,6 +747,7 @@ function PurchaseNew() {
       supplierId,
       supplierName: supplier?.supplierName || "",
       billNumber: finalBillNumber,
+      batchNumber: batchNumber.trim(),
       systemBillNumber: finalSystemBillNumber,
       purchaseDate,
       currency,
@@ -950,6 +953,11 @@ function PurchaseNew() {
                 <label className="purchase-field purchase-top-field purchase-top-bill">
                   <span>{t.billNumber}</span>
                   <input value={billNumber} onChange={(e) => setBillNumber(e.target.value)} />
+                </label>
+
+                <label className="purchase-field purchase-top-field purchase-top-batch">
+                  <span>{language === "en" ? "Batch Number" : language === "ps" ? "بچ نمبر" : "بچ نمبر"}</span>
+                  <input dir="ltr" value={batchNumber} onChange={(e) => setBatchNumber(e.target.value)} />
                 </label>
 
                 <label className="purchase-field purchase-top-field purchase-top-currency">

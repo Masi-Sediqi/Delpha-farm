@@ -1932,7 +1932,7 @@ body.dark-mode .purchase-supplier-info-panel{
 .purchase-entry-page .purchase-top-meta{
   grid-column:1/-1 !important;grid-row:2 !important;
   display:grid !important;
-  grid-template-columns:minmax(190px,2.2fr) minmax(125px,1fr) minmax(105px,.85fr) minmax(105px,.85fr) minmax(155px,1.2fr) !important;
+  grid-template-columns:minmax(190px,2.2fr) minmax(105px,1fr) minmax(105px,1fr) minmax(90px,.85fr) minmax(90px,.85fr) minmax(140px,1.2fr) !important;
   align-items:end !important;gap:10px !important;width:100% !important;
 }
 .purchase-entry-page .purchase-top-meta>.purchase-top-meta-supplier{min-width:0;position:relative}

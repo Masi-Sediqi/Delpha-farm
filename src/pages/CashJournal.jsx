@@ -100,7 +100,6 @@ export default function CashJournal() {
     ...customers.filter((row) => customerAccounts.get(`customer:${row.id}`) === code).map((row) => ({ key: `customer:${row.id}`, name: customerName(row), searchText: [row.companyName, row.phone, row.mobile, row.contactNumber, row.id].filter(Boolean).join(" "), typeLabel: "مشتری", type: "customer", currency: code, balance: customerBalances.get(`customer:${row.id}:${code}`) ?? 0 })),
     ...expenseAccounts.map((row) => ({ key: `expense:${row.id}`, name: row.name || row.accountName || "حساب مصرف", typeLabel: "حساب مصرف" })),
     ...bankAccounts.map((row) => ({ key: `bank:${row.id}`, name: row.accountName || row.bankName || row.name || "بانک", typeLabel: "بانک" })),
-    { key: "general:cash", name: "دخل شرکت", typeLabel: "حساب عمومی" },
   ].filter((option) => option.name), [customers, customerAccounts, customerBalances, code, expenseAccounts, bankAccounts]);
 
   // Existing records remain intact; only a new page receives a JEN number.
