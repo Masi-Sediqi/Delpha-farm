@@ -1,3 +1,5 @@
+import { canReadSalesDependency, projectSalesDependency } from "./saleReadPermission.js";
+import { authorizeSaleBatch } from "./saleBatchPermission.js";
 import { preserveOpeningPieces, updateProductDetails } from "../src/utils/productDetails.js";
 import { hasPermission, PERMISSION_ACTIONS, PERMISSION_MODULES } from "../src/utils/permissions.js";
 import { deletedRecordChanges, restoreDeletedChanges, trashSummary } from "./trashRecords.js";
@@ -603,7 +605,7 @@ app.use("/api/collections", requireSession, (request, response, next) => {
   // GET /api/collections is filtered at the route handler rather than here.
   if (request.path === "/" || request.path === "") return next();
   const name = decodeURIComponent(request.path.slice(1));
-  if (!canReadCollection(request.authUser, name)) return response.status(403).json({ error: "Collection access denied." });
+  if (!canReadCollection(request.authUser, name) && !(request.method === "GET" && canReadSalesDependency(request.authUser, name))) return response.status(403).json({ error: "Collection access denied." });
   if (request.method !== "GET" && !isFullAdmin(request.authUser)) {
     if (request.method !== "PUT" || financialCollections.has(name)) return response.status(403).json({ error: "Financial writes require an authorized atomic operation." });
     request.permissionModule = collectionPermissions[name];
@@ -645,7 +647,8 @@ app.get("/api/collections/:name", async (request, response, next) => {
     const revision = String(result.rows[0].revision);
     response.set("ETag", `"${revision}"`);
     if (request.get("If-None-Match") === `"${revision}"`) return response.status(304).end();
-    response.json(result.rows[0]);
+    const record = result.rows[0];
+    response.json(canReadCollection(request.authUser, request.params.name) ? record : {...record, items: projectSalesDependency(request.params.name, record.items)});
   } catch (error) {
     next(error);
   }
@@ -744,6 +747,7 @@ app.post("/api/collections/atomic-batch", async (request, response, next) => {
   const names = changes.map(({ name }) => name);
   const sameNames = (expected) => names.length === expected.length && expected.every((name) => names.includes(name));
   const productEdit = sameNames(["products"]);
+  const saleBatch = sameNames(["salesRegister", "stockMovements"]);
   const validShape = productEdit ||
     sameNames(["salesRegister", "stockMovements"]) ||
     sameNames(["products", "stockMovements"]) ||
@@ -753,7 +757,8 @@ app.post("/api/collections/atomic-batch", async (request, response, next) => {
     sameNames(["trashPurchases", "purchases", "purchaseItems", "stockMovements"]);
   if (!validShape) return response.status(400).json({ error: "Incomplete or unsupported atomic batch." });
   if (!isFullAdmin(request.authUser) &&
-      (!productEdit || !hasPermission(request.authUser, "products", "edit"))) {
+      (!(productEdit && hasPermission(request.authUser, "products", "edit")) &&
+       !(saleBatch && (hasPermission(request.authUser, "sales", "create") || hasPermission(request.authUser, "sales", "edit"))))) {
     return response.status(403).json({ error: "Permission denied for this batch." });
   }
   const client = await pool.connect();
@@ -767,6 +772,10 @@ app.post("/api/collections/atomic-batch", async (request, response, next) => {
     for (const change of changes) {
       const previous = await client.query("SELECT items FROM app_collections WHERE name=$1 FOR UPDATE", [change.name]);
       trashChanges.push({ name: change.name, before: previous.rows[0]?.items || [], after: change.items });
+    }
+    if (saleBatch && !isFullAdmin(request.authUser) && !authorizeSaleBatch(request.authUser, trashChanges)) {
+      await client.query("ROLLBACK");
+      return response.status(403).json({ error: "صلاحیت ثبت یا ویرایش این فروش یا تغییر موجودی مربوط به آن وجود ندارد." });
     }
     if (productEdit) {
       const [productChange] = trashChanges;
@@ -807,7 +816,7 @@ app.post("/api/collections/atomic-batch", async (request, response, next) => {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: `Concurrent change in ${change.name}. Reload and retry without losing your form.` });
       }
-      if (canReadCollection(request.authUser, change.name)) results[change.name] = result.rows[0];
+      if (canReadCollection(request.authUser, change.name) || (saleBatch && change.name === "stockMovements" && canReadSalesDependency(request.authUser, change.name))) results[change.name] = result.rows[0];
     }
     await archiveRemovals(client, trashChanges);
     await client.query("COMMIT");

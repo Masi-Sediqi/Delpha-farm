@@ -2239,3 +2239,15 @@ body.dark-mode .purchase-supplier-info-panel{
     min-width: 0 !important;
   }
 }
+
+/* Independent batch number for each purchase line. */
+.purchase-entry-page.purchase-carton-entry {
+  --purchase-grid: minmax(150px, 2fr) repeat(6, minmax(0, 1fr)) minmax(105px, 1fr) minmax(125px, 1fr) 36px;
+}
+.purchase-entry-page.purchase-carton-entry .purchase-carton-grid-head,
+.purchase-entry-page.purchase-carton-entry .purchase-item-row.purchase-keyboard-row { min-width: 1080px !important; }
+.purchase-entry-page .purchase-batch-field,
+.purchase-entry-page .purchase-batch-field input { min-width: 0; width: 100%; box-sizing: border-box; }
+@media (min-width: 1101px) {
+  .purchase-entry-page .purchase-top-meta { grid-template-columns: minmax(190px,2.2fr) minmax(105px,1fr) minmax(90px,.85fr) minmax(90px,.85fr) minmax(140px,1.2fr) !important; }
+}

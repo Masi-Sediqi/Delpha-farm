@@ -287,7 +287,6 @@ function PurchaseNew() {
   const [currency, setCurrency] = useState("AFN");
   const [saleCurrency, setSaleCurrency] = useState("AFN");
   const [billNumber, setBillNumber] = useState("");
-  const [batchNumber, setBatchNumber] = useState("");
   const [systemBillNumber, setSystemBillNumber] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(today());
   const [paymentStatus, setPaymentStatus] = useState("paid");
@@ -439,7 +438,6 @@ function PurchaseNew() {
     setCurrency(purchase.purchaseCurrency || purchase.currency || "AFN");
     setSaleCurrency((purchase.saleCurrency || "AFN").toUpperCase());
     setBillNumber(purchase.billNumber || purchase.billNo || purchase.invoiceNumber || "");
-    setBatchNumber(purchase.batchNumber ?? purchase.batchNo ?? "");
     setSystemBillNumber(purchase.systemBillNumber || purchase.systemBillNo || nextSequentialPurchaseBill(purchases));
     setPurchaseDate(purchase.purchaseDate || purchase.date || String(purchase.createdAt || "").slice(0, 10) || today());
     const hasDebt = num(purchase.remainingAmount || purchase.remaining || 0) > 0 || purchase.paymentStatus === "debt" || purchase.paymentMode === "installment";
@@ -747,7 +745,7 @@ function PurchaseNew() {
       supplierId,
       supplierName: supplier?.supplierName || "",
       billNumber: finalBillNumber,
-      batchNumber: batchNumber.trim(),
+      ...(existingPurchase?.batchNumber != null ? { batchNumber: existingPurchase.batchNumber } : {}),
       systemBillNumber: finalSystemBillNumber,
       purchaseDate,
       currency,
@@ -769,6 +767,7 @@ function PurchaseNew() {
 
     const detailRows = items.map((row, index) => ({
       ...row,
+      batchNo: String(row.batchNo || "").trim(),
       id: row.id || `purchase-item-${targetPurchaseId}-${index + 1}`,
       lineId: row.lineId || row.id || `purchase-line-${targetPurchaseId}-${index + 1}`,
       purchaseId: targetPurchaseId,
@@ -812,7 +811,7 @@ function PurchaseNew() {
       salePrice: num(row.salePrice),
       manufacturerId: row.manufacturerId || "",
       manufacturerName: row.manufacturerName || "",
-      batchNo: row.batchNo || "",
+      batchNo: String(row.batchNo || "").trim(),
       expiryDate: row.expiryDate || "",
       movementDate: purchaseDate,
       createdAt: now,
@@ -955,11 +954,6 @@ function PurchaseNew() {
                   <input value={billNumber} onChange={(e) => setBillNumber(e.target.value)} />
                 </label>
 
-                <label className="purchase-field purchase-top-field purchase-top-batch">
-                  <span>{language === "en" ? "Batch Number" : language === "ps" ? "بچ نمبر" : "بچ نمبر"}</span>
-                  <input dir="ltr" value={batchNumber} onChange={(e) => setBatchNumber(e.target.value)} />
-                </label>
-
                 <label className="purchase-field purchase-top-field purchase-top-currency">
                   <span>{language === "en" ? "Purchase currency" : language === "ps" ? "د پېرود اسعار" : "اسعار خرید"}</span>
                   <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
@@ -986,7 +980,7 @@ function PurchaseNew() {
               <div className="purchase-carton-grid">
                 {items.length > 0 && (
                   <div className="purchase-carton-grid-head" aria-hidden="true">
-                    {[productLabel, t.company, t.actualQty, t.pieceQty, t.unitPrice, `${t.salePrice} (${saleCurrency})`, t.total, t.expiryDate, ""].map((label) => (
+                    {[productLabel, t.company, t.actualQty, t.pieceQty, t.unitPrice, `${t.salePrice} (${saleCurrency})`, t.total, language === "en" ? "Batch Number" : "بچ نمبر", t.expiryDate, ""].map((label) => (
                       <span key={label}>{label}</span>
                     ))}
                   </div>
@@ -1068,6 +1062,12 @@ function PurchaseNew() {
                       <span>{t.total}</span>
                       <strong>{money(lineTotal(row))} {currency}</strong>
                     </div>
+                    <label className="purchase-batch-field">
+                      <span>{language === "en" ? "Batch Number" : "بچ نمبر"}</span>
+                      <input type="text" dir="ltr" value={row.batchNo || ""}
+                        aria-label={language === "en" ? "Batch Number" : "بچ نمبر"}
+                        onChange={(e) => updateItemField(row.lineId, { batchNo: e.target.value })} />
+                    </label>
                     <label className="purchase-expiry-field">
                       <span>{t.expiryDate}</span>
                       <input
