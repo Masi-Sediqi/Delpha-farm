@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, FileText, Printer, X } from "lucide-react";
+import { ArrowLeft, Download, FileText, Printer, X } from "lucide-react";
 import { useJsonCollection } from "../hooks/useJsonCollection";
-import { formatDateTime } from "../utils/afghanDate";
+import { formatAfghanDate, formatDateTime } from "../utils/afghanDate";
+import { downloadSaleInvoice } from "../utils/downloadSaleInvoice";
+import { notify } from "../utils/notify";
+import SalesInvoiceReport from "./SalesInvoiceReport";
 import "./SaleDetail.css";
 
 const languageKey = "afghan-power-language";
@@ -95,11 +98,15 @@ const translations = {
 const numeric = (value) => Math.max(Number(value || 0), 0);
 const money = (value) => numeric(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-export default function SaleDetail({ autoPrint = false }) {
+export default function SaleDetail({ autoPrint = false, canPrint = false }) {
   const { saleId } = useParams();
   const navigate = useNavigate();
   const [sales] = useJsonCollection("salesRegister");
   const [settings] = useJsonCollection("settings");
+  const [customers] = useJsonCollection("customerRegistry", { enabled: canPrint });
+  const [showBatchNumbers, setShowBatchNumbers] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const invoiceRef = useRef(null);
   const [language, setLanguage] = useState(() => localStorage.getItem(languageKey) || "en");
 
   const t = translations[language] || translations.en;
@@ -125,7 +132,19 @@ export default function SaleDetail({ autoPrint = false }) {
     due: numeric(sale?.remainingAmount),
   }), [sale]);
 
-  const print = () => navigate(`/sale-detail/${sale.id}/print`);
+  const downloadPdf = async () => {
+    const invoice = invoiceRef.current?.querySelector(".sales-invoice-document");
+    if (!invoice || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      await downloadSaleInvoice(invoice, `invoice-${sale.systemBillNumber || sale.invoiceNumber || sale.id}.pdf`);
+    } catch (error) {
+      console.error("Invoice PDF export failed", error);
+      notify("فایل PDF ساخته نشد. دوباره تلاش کنید.", "error");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
 
   if (!sale) {
@@ -140,8 +159,30 @@ export default function SaleDetail({ autoPrint = false }) {
     );
   }
 
+  const items = sale.items?.length ? sale.items : [{}];
+  const date = String(sale.saleDate || sale.createdAt || "").slice(0, 10);
+  const solar = formatAfghanDate(date, { pad: true });
+  const invoiceRows = items.map((item, index) => {
+    const quantity = numeric(item.quantity);
+    const unitPrice = numeric(item.salePrice);
+    const discountAmount = numeric(item.discountAmount ?? item.discount);
+    const totalPrice = numeric(item.lineTotal ?? (sale.items?.length ? quantity * unitPrice - discountAmount : sale.totalAmount));
+    const expiryDates = [...new Set((item.batchAllocations || []).map(batch => batch.expiryDate).filter(Boolean))];
+    return {
+      id: item.lineId || item.id || index, saleId: sale.id, invoiceNumber: sale.billNumber || sale.invoiceNumber || sale.systemBillNumber || "—",
+      party: sale.customerName || "—", dateS: solar?.split("/").reverse().join("/"), dateM: date,
+      billCurrency: sale.currency || "AFN", productNameDari: item.productName || "—", productNameEnglish: item.productNameEnglish || "-",
+      company: item.manufacturerName || item.companyName, cartons: numeric(item.packageQuantity ?? item.purchaseQuantity),
+      quantity, bonus: numeric(item.bonusQuantity), unitPrice, totalPrice, discountAmount,
+      grossSale: totalPrice + discountAmount, discountPercent: numeric(item.discountPercent),
+      saleBatchNumber: item.saleBatchNumber || item.batchNo,
+      productionDate: item.productionDate || item.manufacturingDate,
+      expiryDate: expiryDates.join(", ") || item.expiryDate,
+    };
+  });
+
   return (
-    <div className="sale-detail-page" dir={direction}>
+    <div className={`sale-detail-page ${canPrint ? "sale-detail-has-invoice" : ""}`} dir={direction}>
       <div className="sale-detail-toolbar">
         <button type="button" className="sale-detail-tool secondary" onClick={() => navigate("/sales-register")}>
           <ArrowLeft size={16} />{t.back}
@@ -151,12 +192,24 @@ export default function SaleDetail({ autoPrint = false }) {
           <p>{t.subtitle}</p>
         </div>
         <div className="sale-detail-toolbar-actions">
-          <button type="button" className="sale-detail-tool primary" onClick={print}><Printer size={16} />{t.print}</button>
+          {canPrint && <>
+            <label className="sale-detail-invoice-mode">
+              <select aria-label="نمایش بچ نمبر" value={showBatchNumbers ? "batch" : "plain"} disabled={pdfBusy} onChange={event => setShowBatchNumbers(event.target.value === "batch")}>
+                <option value="plain">بدون بچ نمبر</option>
+                <option value="batch">بچ نمبر</option>
+              </select>
+            </label>
+            <button type="button" className="sale-detail-tool" disabled={pdfBusy} onClick={downloadPdf}><Download size={16} />{pdfBusy ? "PDF…" : "PDF"}</button>
+            <button type="button" className="sale-detail-tool primary" disabled={pdfBusy} onClick={() => window.print()}><Printer size={16} />{t.print}</button>
+          </>}
           <button type="button" className="sale-detail-tool icon" onClick={() => navigate("/sales-register")} aria-label={t.close}><X size={18} /></button>
         </div>
       </div>
 
-      <main className="sale-detail-sheet">
+      {canPrint && <div ref={invoiceRef} className={`sale-detail-invoice-output report-sheet ${autoPrint ? "sale-detail-invoice-preview" : ""}`}>
+        <SalesInvoiceReport rows={invoiceRows} sales={[sale]} customers={customers} company={company} showBatchNumbers={showBatchNumbers} />
+      </div>}
+      {(!autoPrint || !canPrint) && <main className="sale-detail-sheet">
         <header className="sale-detail-brand">
           <div className="sale-detail-logo">
             {company.logo ? <img src={company.logo} alt={companyName} /> : <span>{companyName.slice(0, 1)}</span>}
@@ -221,7 +274,7 @@ export default function SaleDetail({ autoPrint = false }) {
           <span>{t.powered} {companyName}</span>
           <span>{sale.invoiceNumber}</span>
         </footer>
-      </main>
+      </main>}
     </div>
   );
 }

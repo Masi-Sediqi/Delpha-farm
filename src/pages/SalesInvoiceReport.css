@@ -1,0 +1,48 @@
+.sales-invoice-print-only { display: none; }
+.sales-invoice-documents { display: grid; gap: 18px; padding: 0 16px 16px; }
+.sales-invoice-document {
+  box-sizing: border-box;
+  width: min(100%, 216mm);
+  min-height: 279mm;
+  justify-self: center;
+  padding: 5mm 12mm;
+  background: #fff;
+  color: #000;
+  border: 1px solid #ddd;
+  font: 700 11px/1.45 Tahoma, Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+.sales-invoice-document > header { text-align: center; margin-bottom: -14px; }
+.sales-invoice-document > header h2 { font-size: 21px; margin: 0; }
+.sales-invoice-meta, .sales-invoice-summary { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
+.sales-invoice-document dl { margin: 0; min-width: 145px; }
+.sales-invoice-document dl > div { display: flex; justify-content: space-between; gap: 4px; }
+.sales-invoice-document dd { margin: 0; min-width: 74px; text-align: center; direction: ltr; }
+.sales-invoice-document .sales-invoice-staff { background: #e8eedd; text-align: left; }
+.sales-invoice-document table { width: 100%; border-collapse: collapse; text-align: center; table-layout: fixed; border-block: 1px solid #222; white-space: normal; margin-top: 3px; }
+.sales-invoice-document table :is(th,td) { padding: 3px; color: #000; font: inherit; background: #fff; }
+.sales-invoice-document table th { border: 0; border-bottom: 1px solid #222; }
+.sales-invoice-document table td { border: 1px dotted #aaa; }
+.sales-invoice-batch-value { font-size: 9px; }
+.sales-invoice-document table tr { break-inside: avoid; }
+.sales-invoice-summary { align-items: start; margin-top: 4px; }
+.sales-invoice-summary dl { min-width: 180px; }
+.sales-invoice-gross { background: #d4e2b9; }
+.sales-invoice-balance { background: #fff200; }
+.sales-invoice-document > footer { margin-top: 10px; border-top: 1px solid #222; }
+.sales-invoice-document.sales-invoice-pdf-page {
+  width: 100%;
+  min-height: 0;
+  padding-inline: 12.7mm;
+  border: 0;
+}
+@page sales-invoice { size: letter portrait; margin: 0; }
+@media print {
+  .sales-invoice-sheet > :not(.sales-invoice-print-only) { display: none !important; }
+  .sales-invoice-print-only { display: block; }
+  .sales-invoice-documents { display: block; padding: 0; }
+  .sales-invoice-document { page: sales-invoice; break-after: page; width: 100%; min-height: 0; margin: 0; border: 0; padding-inline: 12.7mm; print-color-adjust: exact; }
+  .sales-invoice-document:last-child { break-after: auto; }
+  .sales-invoice-document table :is(th,td) { font-size: 8pt !important; }
+  .sales-invoice-summary { break-inside: avoid; }
+}

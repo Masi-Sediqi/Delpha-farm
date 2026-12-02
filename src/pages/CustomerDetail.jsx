@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -11,6 +11,8 @@ import {
   Mail,
   MapPin,
   Phone,
+  Printer,
+  Download,
   ReceiptText,
   ShoppingCart,
   Trash2,
@@ -21,8 +23,9 @@ import {
 import ShamsiDateInput from "../components/ShamsiDateInput";
 import { useJsonCollection } from "../hooks/useJsonCollection";
 import { confirmAction } from "../utils/confirmDialog";
-import { afghanToGregorian, formatDateTime } from "../utils/afghanDate";
+import { afghanToGregorian, formatAfghanDate, formatDateTime } from "../utils/afghanDate";
 import { notify } from "../utils/notify";
+import { downloadDocumentPdf } from "../utils/downloadSaleInvoice";
 import "./CustomerDetail.css";
 
 const languageKey = "afghan-power-language";
@@ -315,6 +318,9 @@ export default function CustomerDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const [customers] = useJsonCollection("customerRegistry");
+  const [settings] = useJsonCollection("settings");
+  const ledgerDocumentRef = useRef(null);
+  const [ledgerPdfBusy, setLedgerPdfBusy] = useState(false);
   const [sales] = useJsonCollection("salesRegister");
   const [saleReturns] = useJsonCollection("saleReturns");
   const [payments, setPayments] = useJsonCollection("customerPayments");
@@ -535,8 +541,6 @@ export default function CustomerDetail() {
 
   const positiveBalanceExists = Object.values(currentBalances).some((value) => numeric(value) > 0.000001);
   const negativeBalanceExists = Object.values(currentBalances).some((value) => numeric(value) < -0.000001);
-  const customerOwesBalances = Object.fromEntries(Object.entries(currentBalances).filter(([, value]) => numeric(value) > 0.000001));
-  const weOweCustomerBalances = Object.fromEntries(Object.entries(currentBalances).filter(([, value]) => numeric(value) < -0.000001).map(([code, value]) => [code, Math.abs(numeric(value))]));
   const preferredPaymentCurrency = Object.entries(currentBalances).find(([, value]) => numeric(value) > 0.000001)?.[0] || currencyCode;
   const saleRows = useMemo(
     () => [...customerSales].sort((a, b) => new Date(b.saleDate || b.createdAt || 0) - new Date(a.saleDate || a.createdAt || 0)),
@@ -704,6 +708,61 @@ export default function CustomerDetail() {
     </div>
   ) : null;
 
+  const downloadLedger = async () => {
+    const ledgerDocument = ledgerDocumentRef.current;
+    if (!ledgerDocument || ledgerPdfBusy) return;
+    setLedgerPdfBusy(true);
+    const measure = ledgerDocument.cloneNode(true);
+    measure.classList.add("customer-ledger-pdf-page");
+    measure.style.cssText = "position:fixed;top:0;left:0;width:816px;visibility:hidden;pointer-events:none";
+    try {
+      await document.fonts?.ready;
+      document.body.append(measure);
+      const headingHeight = [...measure.children].slice(0, 2).reduce((height, element) => height + element.getBoundingClientRect().height, 0);
+      const padding = getComputedStyle(measure);
+      const verticalPadding = parseFloat(padding.paddingTop) + parseFloat(padding.paddingBottom);
+      const pages = [...measure.querySelectorAll(".customer-ledger-document-currency")].flatMap(section => {
+        const rows = [...section.querySelectorAll("tbody tr")];
+        const bodyHeight = section.querySelector("tbody").getBoundingClientRect().height;
+        const budget = 1044 - headingHeight - verticalPadding - (section.getBoundingClientRect().height - bodyHeight);
+        const ranges = [];
+        let start = 0;
+        let height = 0;
+        rows.forEach((row, index) => {
+          const rowHeight = row.getBoundingClientRect().height;
+          if (index > start && height + rowHeight > budget) {
+            ranges.push({ section, start, end: index });
+            start = index;
+            height = 0;
+          }
+          height += rowHeight;
+        });
+        ranges.push({ section, start, end: rows.length, last: true });
+        return ranges;
+      });
+      measure.remove();
+      await downloadDocumentPdf(pages.length, pageIndex => {
+        const { section, start, end, last } = pages[pageIndex];
+        const page = ledgerDocument.cloneNode(false);
+        page.classList.add("customer-ledger-pdf-page");
+        const tableSection = section.cloneNode(true);
+        [...tableSection.querySelectorAll("tbody tr")].forEach((row, position) => {
+          if (position < start || position >= end) row.remove();
+        });
+        if (!last) tableSection.querySelector(".customer-ledger-document-total")?.remove();
+        page.append(ledgerDocument.querySelector("header").cloneNode(true),
+          ledgerDocument.querySelector(".customer-ledger-document-meta").cloneNode(true), tableSection);
+        return page;
+      }, `customer-ledger-${customerId}.pdf`);
+    } catch (error) {
+      console.error("Customer ledger PDF export failed", error);
+      notify(language === "fa" ? "فایل PDF لیجر ساخته نشد." : "Could not create the ledger PDF.", "error");
+    } finally {
+      measure.remove();
+      setLedgerPdfBusy(false);
+    }
+  };
+
   return (
     <div className="customer-detail-page" dir={direction}>
       <div className="customer-detail-hero">
@@ -758,35 +817,58 @@ export default function CustomerDetail() {
             </div>
           )}
 
-          {activeTab === "ledger" && (
-            <>
-              <div className="customer-detail-section-head ledger"><ReceiptText size={18} /><div><h2>{t.transactions}</h2><p>{ledger.length} {t.transactions}</p></div></div>
-              <div className="customer-detail-ledger-wrap">
-                <table>
-                  <thead><tr><th>{t.date}</th><th>{t.reference}</th><th>{t.description}</th><th>{t.debit}</th><th>{t.credit}</th><th>{t.remaining}</th><th>{t.balance}</th><th>{t.actions}</th></tr></thead>
-                  <tbody>
-                    {ledger.length ? ledger.map((entry) => (
-                      <tr data-search-kind={entry.kind === "manual-payment" ? "customer-payment" : undefined} data-search-id={entry.sourceId} key={entry.id}>
-                        <td>{formatDateTime(entry.date, entry.recordedAt || entry.date)}</td>
-                        <td><span className="customer-ledger-reference">{entry.reference || "—"}</span></td>
-                        <td><span title={entry.description} className={`customer-ledger-description ${entry.kind || ""}`}>{entry.description}</span></td>
-                        <td className="customer-ledger-debit">{entry.debit ? `${entry.debit.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${entry.currency}` : "—"}</td>
-                        <td className="customer-ledger-credit">{entry.credit ? <span className="customer-ledger-badge paid">{entry.credit.toLocaleString("en-US", { maximumFractionDigits: 2 })} {entry.currency}</span> : "—"}</td>
-                        <td className="customer-ledger-remaining">{entry.kind === "sale" ? entry.overpaid > 0 ? <span className="customer-ledger-badge paid customer-ledger-advance">{numeric(entry.overpaid).toLocaleString("en-US", { maximumFractionDigits: 2 })} {entry.currency}</span> : <span className={`customer-ledger-badge remaining ${numeric(entry.remaining) <= 0 ? "settled" : ""}`}>{numeric(entry.remaining).toLocaleString("en-US", { maximumFractionDigits: 2 })} {entry.currency}</span> : "—"}</td>
-                        <td className={entry.balance > 0 ? "customer-ledger-balance receivable" : entry.balance < 0 ? "customer-ledger-balance owe" : "customer-ledger-balance"}><span>{Math.abs(entry.balance).toLocaleString("en-US", { maximumFractionDigits: 2 })} {entry.currency}</span><small>{entry.balance > 0 ? t.customerOwes : entry.balance < 0 ? t.youOweCustomer : t.settled}</small></td>
-                        <td><div className="customer-ledger-actions">
-                          {entry.kind === "manual-payment" && <button type="button" className="edit" onClick={() => editLedgerEntry(entry)} aria-label={t.edit} title={t.edit}><Edit3 size={14} /></button>}
-                          {entry.kind === "manual-payment" && <button type="button" className="delete" onClick={() => deleteLedgerEntry(entry)} aria-label={t.delete} title={t.delete}><Trash2 size={14} /></button>}
-                        </div></td>
-                      </tr>
-                    )) : <tr><td colSpan="8" className="customer-ledger-empty">{t.noTransactions}</td></tr>}
-                  </tbody>
-                </table>
+          {activeTab === "ledger" && <>
+            <div className="customer-ledger-document-tools">
+              <button type="button" onClick={() => window.print()} disabled={ledgerPdfBusy}><Printer size={16}/>{language === "en" ? "Print" : "چاپ"}</button>
+              <button type="button" onClick={downloadLedger} disabled={ledgerPdfBusy}><Download size={16}/>{ledgerPdfBusy ? "PDF…" : "PDF"}</button>
+            </div>
+            <div className="customer-ledger-document" ref={ledgerDocumentRef} dir={direction}>
+              <header className="customer-ledger-document-heading">
+                <h2>{settings[0]?.companyName || "APG"}</h2>
+                {settings[0]?.companyAddress && <div>{t.address} <span>{settings[0].companyAddress}</span></div>}
+                {settings[0]?.companyPhone && <div>{t.phone} <bdi>{settings[0].companyPhone}</bdi></div>}
+                {settings[0]?.companyEmail && <div><bdi>{settings[0].companyEmail}</bdi></div>}
+                <h3>{language === "fa" ? "تفصیل صورت حساب طلبات" : t.transactions}</h3>
+              </header>
+              <div className="customer-ledger-document-meta">
+                <div><strong>{customerName}</strong><div>{fullAddress}</div></div>
+                <span>{ledger.length} {language === "fa" ? "معامله" : t.transactions}</span>
               </div>
-              <div className={`customer-detail-result ${balanceState}`}><div><span>{t.customerOwes}</span><small>{t.currentBalance}</small></div><strong><CurrencyStack values={customerOwesBalances} /></strong></div>
-              <div className="customer-detail-result owe"><div><span>{t.youOweCustomer}</span><small>{t.currentBalance}</small></div><strong><CurrencyStack values={weOweCustomerBalances} /></strong></div>
-            </>
-          )}
+              {[...new Set(ledger.length ? ledger.map(entry => entry.currency) : [currencyCode])].map(currency => {
+                const entries = ledger.filter(entry => entry.currency === currency);
+                const hasActions = entries.some(entry => entry.kind === "manual-payment");
+                const number = value => numeric(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
+                const headers = language === "fa" ? ["شماره","تاریخ - ش","تاریخ - م"] : language === "ps" ? ["شمېره","لمریزه نېټه","میلادي نېټه"] : ["No.","Solar date","Gregorian date"];
+                const balance = numeric(currentBalances[currency]);
+                return <section key={currency} className="customer-ledger-document-currency" aria-label={currency}>
+                  <div className="customer-detail-ledger-wrap customer-ledger-document-table">
+                    <table>
+                      <thead><tr>{headers.map(label => <th key={label} scope="col">{label}</th>)}<th scope="col">{t.reference}</th><th scope="col">{t.description}</th><th scope="col">{t.debit}</th><th scope="col">{t.credit}</th><th scope="col">{t.balance} (<bdi>{currency}</bdi>)</th>{hasActions && <th className="customer-ledger-action-column" scope="col">{t.actions}</th>}</tr></thead>
+                      <tbody>
+                        {entries.length ? entries.map((entry, index) => {
+                          const gregorian = entry.order ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kabul", year: "numeric", month: "2-digit", day: "2-digit" }).format(entry.order) : "";
+                          const shortDate = date => date.split(/[-/]/).reverse().join("/");
+                          return <tr data-search-kind={entry.kind === "manual-payment" ? "customer-payment" : undefined} data-search-id={entry.sourceId} key={entry.id}>
+                            <td>{index + 1}</td>
+                            <td><bdi>{gregorian ? shortDate(formatAfghanDate(gregorian, { pad: true })) : "—"}</bdi></td>
+                            <td><bdi>{gregorian ? shortDate(gregorian) : "—"}</bdi></td>
+                            <td><bdi>{entry.reference || "—"}</bdi></td>
+                            <td className="customer-ledger-document-description">{entry.description}</td>
+                            <td><bdi>{number(entry.debit)}</bdi></td><td><bdi>{number(entry.credit)}</bdi></td><td><bdi>{number(entry.balance)}</bdi></td>
+                            {hasActions && <td className="customer-ledger-action-column">{entry.kind === "manual-payment" && <div className="customer-ledger-actions">
+                              <button type="button" className="edit" onClick={() => editLedgerEntry(entry)} aria-label={t.edit} title={t.edit}><Edit3 size={14} /></button>
+                              <button type="button" className="delete" onClick={() => deleteLedgerEntry(entry)} aria-label={t.delete} title={t.delete}><Trash2 size={14} /></button>
+                            </div>}</td>}
+                          </tr>;
+                        }) : <tr><td colSpan={8}>{t.noTransactions}</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="customer-ledger-document-total"><span>{balance > 0 ? t.customerOwes : balance < 0 ? t.youOweCustomer : t.settled}</span><strong><bdi>{number(Math.abs(balance))} {currency}</bdi></strong></div>
+                </section>;
+              })}
+            </div>
+          </>}
 
           {activeTab === "sales" && (
             <div className="customer-tab-panel">

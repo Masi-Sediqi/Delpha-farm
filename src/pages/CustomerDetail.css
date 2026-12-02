@@ -73,3 +73,73 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
     border-color: #438970 !important;
   }
 }
+
+.customer-ledger-document {
+  width: min(100%, 1020px);
+  margin: 0 auto;
+  padding: clamp(12px, 3vw, 36px);
+  color: #181818;
+  background: #fff;
+  font-family: Tahoma, Arial, sans-serif;
+}
+.customer-ledger-document-heading { text-align: center; font-size: 12px; line-height: 1.7; }
+.customer-ledger-document-heading h2 { font-size: 22px; margin: 0 0 4px; }
+.customer-ledger-document-heading h3 { background: #e8eedc; margin: 8px 0 0; font-size: 14px; }
+.customer-ledger-document-meta { display: flex; justify-content: space-between; gap: 10px; align-items: end; padding: 9px 0; font-size: 12px; }
+.customer-ledger-document-currency + .customer-ledger-document-currency { margin-top: 18px; }
+.customer-ledger-document-table table { min-width: 720px; border-block: 1px solid #252525; }
+.customer-ledger-document-table th, .customer-ledger-document-table td {
+  padding: 5px 7px; border: 1px dotted #c6c6c6; color: #181818; text-align: center;
+  font-size: 11px; letter-spacing: normal; text-transform: none;
+}
+.customer-ledger-document-table th { background: #fff; border-block: 1px solid #252525; }
+.customer-ledger-document-table tbody tr:nth-child(odd) { background: #f0f1ef; }
+.customer-ledger-document-table .customer-ledger-document-description { text-align: start; white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
+.customer-ledger-document-total { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; background: #e8eedc; font-size: 12px; }
+
+.customer-ledger-document { box-sizing: border-box; width: 100%; padding-inline: clamp(10px, 1.2vw, 20px); }
+.customer-ledger-document-tools {
+  display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0;
+}
+.customer-ledger-document-tools button {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-color, #dfe3e8);
+  border-radius: 8px; padding: 7px 12px; background: var(--card-bg, #fff); color: inherit; cursor: pointer;
+}
+.customer-ledger-document-tools button:disabled { opacity: .55; cursor: wait; }
+.customer-ledger-pdf-page { padding-inline: 12.7mm; }
+.customer-ledger-pdf-page .customer-ledger-document-table { overflow: visible; }
+.customer-ledger-pdf-page .customer-ledger-document-table table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.customer-ledger-pdf-page .customer-ledger-document-table :is(th, td) {
+  box-sizing: border-box;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 5px 4px;
+}
+.customer-ledger-pdf-page th:nth-child(1) { width: 5%; }
+.customer-ledger-pdf-page th:is(:nth-child(2), :nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8)) { width: 11%; }
+.customer-ledger-pdf-page th:nth-child(4) { width: 13%; }
+.customer-ledger-pdf-page .customer-ledger-document-meta > span,
+.customer-ledger-pdf-page .customer-ledger-document-total > strong { white-space: nowrap; }
+.customer-ledger-pdf-page .customer-ledger-document-meta > div,
+.customer-ledger-pdf-page .customer-ledger-document-total > span { min-width: 0; overflow-wrap: anywhere; }
+.customer-ledger-pdf-page .customer-ledger-action-column { display: none; }
+@page customer-ledger { size: letter portrait; margin: 10mm 12.7mm; }
+@media print {
+  body:has(.customer-ledger-document) :not(:has(.customer-ledger-document)):not(.customer-ledger-document):not(.customer-ledger-document *) { display: none !important; }
+  body:has(.customer-ledger-document) :has(.customer-ledger-document) {
+    display: block !important; width: auto !important; min-width: 0 !important; max-width: none !important;
+    height: auto !important; overflow: visible !important; margin: 0 !important; padding: 0 !important;
+    transform: none !important; border: 0 !important; box-shadow: none !important;
+  }
+  .customer-ledger-document, .customer-ledger-document * { visibility: visible !important; }
+  .customer-ledger-document { page: customer-ledger; padding: 0; print-color-adjust: exact; }
+  .customer-ledger-document .customer-ledger-document-table { overflow: visible; }
+  .customer-ledger-document .customer-ledger-document-table table { min-width: 0; }
+  .customer-ledger-document tr { break-inside: avoid; }
+  .customer-ledger-document .customer-ledger-action-column { display: none !important; }
+}
