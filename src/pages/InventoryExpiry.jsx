@@ -56,7 +56,7 @@ export default function InventoryExpiry() {
       if (movement.referenceType !== "purchase" && movement.referenceType !== "opening") continue;
       if (stockNumber(movement.quantityIn) <= 0) continue;
       const key = `${movement.productId}::${String(movement.batchNo || "UNBATCHED").toLowerCase()}`;
-      const date = movement.movementDate || String(movement.createdAt || "").slice(0, 10);
+      const date = movement.purchaseDate || movement.movementDate || String(movement.createdAt || "").slice(0, 10);
       if (date && (!purchases.has(key) || date < purchases.get(key))) purchases.set(key, date);
     }
     return products.flatMap((product) => {

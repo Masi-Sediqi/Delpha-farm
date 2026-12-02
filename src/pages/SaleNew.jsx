@@ -4,6 +4,7 @@ import PartySearchSelect from "../components/PartySearchSelect";
 import { confirmAction } from "../utils/confirmDialog";
 import { assessSaleLoss, capturePurchaseComparisonRates, correctLossPrice } from "../utils/saleLossWarning";
 import { productPurchaseCostSnapshot, salePurchaseCostSnapshot } from "../utils/salePurchaseCost";
+import { assignSaleLineBatches } from "../utils/saleLineBatches";
 import { productPricePerPiece, pieceLineAmount } from "../utils/piecePricing";
 import { accountCurrency, partyAccountRows } from "../utils/partyAccounts";
 import { writeAtomicFinanceBatch } from "../utils/browserStorage";
@@ -90,6 +91,7 @@ const text = {
     billNumber: "Bill number",
     systemBillNumber: "System bill number",
     date: "Sale date (Solar Hijri)",
+    billNotes: "Invoice notes",
     paymentStatus: "Payment status",
     paidFull: "Fully paid",
     debt: "Credit / Debt",
@@ -166,6 +168,7 @@ const text = {
     billNumber: "بل نمبر",
     systemBillNumber: "بل نمبر سیستم",
     date: "تاریخ فروش (شمسی)",
+    billNotes: "ملاحظات بل",
     paymentStatus: "وضعیت پرداخت",
     paidFull: "مکمل پرداخت",
     debt: "قرض",
@@ -242,6 +245,7 @@ const text = {
     billNumber: "بل نمبر",
     systemBillNumber: "د سیستم بل نمبر",
     date: "د خرڅلاو نېټه (لمریز)",
+    billNotes: "د بل یادښتونه",
     paymentStatus: "د ورکړې حالت",
     paidFull: "بشپړ ورکړل شوی",
     debt: "پور",
@@ -316,6 +320,7 @@ function SaleNew() {
   const [billNumber, setBillNumber] = useState("");
   const [systemBillNumber, setSystemBillNumber] = useState("");
   const [saleDate, setSaleDate] = useState(today());
+  const [billNotes, setBillNotes] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("paid");
   const [paidAmount, setPaidAmount] = useState("");
   const [query, setQuery] = useState("");
@@ -455,6 +460,7 @@ function SaleNew() {
       || nextSaleBillNumber(sales)
     );
     setSaleDate(editingSale.saleDate || today());
+    setBillNotes(editingSale.notes || "");
     const savedStatus = editingSale.paymentStatus;
     const debt = savedStatus === "paid" || savedStatus === "debt"
       ? savedStatus === "debt"
@@ -474,6 +480,7 @@ function SaleNew() {
       const purchaseCost = salePurchaseCostSnapshot(item, editingSale.currency, product);
       return {
         lineId: item.lineId || `sale-line-${editingSale.id || "edit"}-${itemIndex}-${item.productId}`,
+        saleBatchNumber: item.saleBatchNumber,
         productId: item.productId,
         productName: item.productName || productDisplayName(product),
         group: item.group || groupNameById(productGroups, product?.groupId, product?.group || ""),
@@ -951,10 +958,11 @@ function SaleNew() {
     const finalSystemBillNumber = String(
       editingSale?.systemBillNumber
       || editingSale?.systemBillNo
-      || systemBillNumber
+      || (isEditMode ? systemBillNumber : "")
       || nextSaleBillNumber(sales)
     ).trim();
     const invoiceNumber = finalBillNumber || finalSystemBillNumber;
+    const saleBatches = assignSaleLineBatches(items, finalSystemBillNumber, editingSale?.saleBatchSequence);
     const customer = customers.find((row) => String(row.id) === String(customerId));
     const sale = {
       ...editingSale,
@@ -964,7 +972,9 @@ function SaleNew() {
       invoiceNumber,
       billNumber: finalBillNumber,
       systemBillNumber: finalSystemBillNumber,
+      saleBatchSequence: saleBatches.sequence,
       saleDate,
+      notes: billNotes.trim(),
       currency,
       paymentMode: paymentStatus === "paid" ? "cash" : "installment",
       paymentStatus,
@@ -974,8 +984,9 @@ function SaleNew() {
       paidAmount: paid,
       remainingAmount: remaining,
       itemCount: items.length,
-      items: items.map((row) => ({
+      items: items.map((row, index) => ({
         ...row,
+        saleBatchNumber: saleBatches.numbers[index],
         priceUnit: "piece",
         quantityUnit: "piece",
         packageQuantity: num(row.packageQuantity),
@@ -1188,6 +1199,10 @@ function SaleNew() {
                 <label className="purchase-field purchase-top-field purchase-top-date">
                   <span>{t.date}</span>
                   <ShamsiDateInput value={saleDate} onChange={(e) => setSaleDate(e.target.value)} />
+                </label>
+                <label className="purchase-field purchase-top-field sale-bill-notes">
+                  <span>{t.billNotes}</span>
+                  <input type="text" dir="auto" value={billNotes} onChange={(e) => setBillNotes(e.target.value)} />
                 </label>
               </div>
 

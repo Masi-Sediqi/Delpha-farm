@@ -132,9 +132,13 @@ export function useJsonCollection(name, options = {}) {
   }, [name]);
 
   const load = useCallback(() => loadStore(name, { force: true }), [name]);
-  const setItems = useCallback((nextValue) => {
+  const setItems = useCallback((nextValue, { expectedItems, rebase } = {}) => {
     const currentStore = getStore(name);
     const previousItems = currentStore.items;
+    if (expectedItems && expectedItems !== previousItems) {
+      notify("موجودی تغییر کرده است. دوباره اقدام کنید.", "warning");
+      return Promise.resolve(false);
+    }
     const nextItems = typeof nextValue === "function" ? nextValue(previousItems) : nextValue;
     if (!Array.isArray(nextItems)) {
       notify(`Invalid data format for ${name}.`, "error");
@@ -147,7 +151,7 @@ export function useJsonCollection(name, options = {}) {
       try {
         // Finish any earlier read before choosing an optimistic concurrency revision.
         if (currentStore.loading) await currentStore.loading;
-        const savedItems = await writeBrowserCollection(name, nextItems, previousItems);
+        const savedItems = await writeBrowserCollection(name, nextItems, previousItems, { rebase });
         // A newer optimistic change must not be overwritten by an older save.
         if (currentStore.items === nextItems) publish(name, savedItems);
         currentStore.lastLoadedAt = Date.now();

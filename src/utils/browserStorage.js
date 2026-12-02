@@ -2,6 +2,7 @@ import { containsRemovedRecords, requestAdminDeletionPassword } from "./adminDel
 // Central PostgreSQL-only collection transport. No IndexedDB or LocalStorage writes.
 const apiRoot = import.meta.env.VITE_API_ROOT || "/api";
 const collectionRevisions = new Map();
+const snapshotRevisions = new WeakMap();
 
 export async function readBrowserCollection(name, { updateRevision = true } = {}) {
   const response = await fetch(`${apiRoot}/collections/${encodeURIComponent(name)}`, {
@@ -10,12 +11,17 @@ export async function readBrowserCollection(name, { updateRevision = true } = {}
   if (response.status === 304) throw new Error(`Unexpected cached response for ${name}.`);
   if (response.status === 404) {
     if (updateRevision) collectionRevisions.set(name, "0");
-    return [];
+    const items = [];
+    if (updateRevision) snapshotRevisions.set(items, "0");
+    return items;
   }
   if (!response.ok) throw new Error(`Central PostgreSQL API returned HTTP ${response.status} for ${name}.`);
   const record = await response.json();
   if (!Array.isArray(record.items)) throw new Error(`Invalid central data for ${name}.`);
-  if (updateRevision && record.revision != null) collectionRevisions.set(name, String(record.revision));
+  if (updateRevision && record.revision != null) {
+    collectionRevisions.set(name, String(record.revision));
+    snapshotRevisions.set(record.items, String(record.revision));
+  }
   return record.items;
 }
 
@@ -42,9 +48,9 @@ function mergeIndependentChanges(previous, proposed, latest) {
   return [...result.values()];
 }
 
-export async function writeBrowserCollection(name, items, previousItems = null) {
+export async function writeBrowserCollection(name, items, previousItems = null, { rebase = true } = {}) {
   if (!Array.isArray(items)) throw new Error("Collection payload must be an array.");
-  const revision = collectionRevisions.get(name);
+  const revision = rebase ? collectionRevisions.get(name) : snapshotRevisions.get(previousItems);
   if (revision == null) throw new Error(`Collection ${name} was not loaded from the server.`);
 
   const protectedCollection = ["salesRegister", "purchases", "purchaseItems", "products", "trashPurchases", "partyCashTransactions"].includes(name);
@@ -65,13 +71,18 @@ export async function writeBrowserCollection(name, items, previousItems = null) 
     const response = await put(payload, version);
     if (response.ok) {
       const record = await response.json();
-      if (record.revision != null) collectionRevisions.set(name, String(record.revision));
-      return Array.isArray(record.items) ? record.items : payload;
+      const savedItems = Array.isArray(record.items) ? record.items : payload;
+      if (record.revision != null) {
+        collectionRevisions.set(name, String(record.revision));
+        snapshotRevisions.set(savedItems, String(record.revision));
+      }
+      return savedItems;
     }
     if (response.status !== 409) {
       const details = await response.json().catch(() => ({}));
       throw new Error(details.error || `Backend returned HTTP ${response.status} for ${name}.`);
     }
+    if (!rebase) throw new Error("موجودی در همین زمان تغییر کرده است. موجودی تازه را بررسی کنید و دوباره اقدام کنید.");
     const get = await fetch(`${apiRoot}/collections/${encodeURIComponent(name)}`, {
       cache: "no-store", credentials: "include", headers: { "Cache-Control": "no-cache" },
     });
@@ -144,6 +155,7 @@ export async function writeAtomicFinanceBatch(changes) {
 export function publishServerCollections(result) {
   for (const [name, record] of Object.entries(result.collections || {})) {
     collectionRevisions.set(name, String(record.revision));
+    if (Array.isArray(record.items)) snapshotRevisions.set(record.items, String(record.revision));
     window.dispatchEvent(new CustomEvent("app-json-collection-updated", {
       detail: { name, items: record.items, internal: false },
     }));

@@ -87,13 +87,17 @@ body .purchase-entry-page.sale-wholesale-page .sale-section-title-with-meta {
 body .purchase-entry-page.sale-wholesale-page .sale-section-title-with-meta > .purchase-section-heading { grid-area:heading; }
 body .purchase-entry-page.sale-wholesale-page .sale-section-title-with-meta > .purchase-items-count { grid-area:count; justify-self:end; position:static !important; }
 body .purchase-entry-page.sale-wholesale-page .sale-section-title-with-meta .purchase-top-meta.sale-top-meta {
- grid-area:meta; display:grid !important; grid-template-columns:minmax(0, 300px) minmax(0, 150px) minmax(0, 100px) minmax(0, 150px) !important;
+ grid-area:meta; display:grid !important; grid-template-columns:minmax(0, 300px) minmax(0, 150px) minmax(0, 100px) minmax(0, 150px) minmax(0, 1fr) !important;
  width:100% !important; max-width:none !important; margin:0 !important; gap:10px !important; justify-content:start; align-items:end !important;
 }
 body .purchase-entry-page.sale-wholesale-page .sale-top-meta > :is(.sale-top-meta-customer,.purchase-top-field) {
  grid-column:auto !important; width:100% !important; min-width:0 !important; max-width:none !important; margin:0 !important;
 }
 body .purchase-entry-page.sale-wholesale-page .sale-top-meta .purchase-top-field { display:flex !important; flex-direction:column; align-items:stretch !important; gap:7px !important; }
+body .purchase-entry-page.sale-wholesale-page .sale-top-meta > .sale-bill-notes {
+ max-width:400px !important;
+ justify-self:end;
+}
 body .purchase-entry-page.sale-wholesale-page .sale-top-meta .sale-top-meta-customer .purchase-select-with-add.sale-customer-select-wrap {
  display:grid !important; grid-template-columns:minmax(0,1fr) 40px !important; gap:8px !important; width:100% !important; min-width:0 !important;
 }
@@ -105,6 +109,10 @@ body .purchase-entry-page.sale-wholesale-page .sale-top-meta .purchase-inline-su
 body .purchase-entry-page.sale-wholesale-page .sale-top-meta .sale-customer-info-toggle { width:36px !important; min-width:36px !important; max-width:36px !important; height:36px !important; min-height:36px !important; max-height:36px !important; }
 @media(max-width:1100px) {
  body .purchase-entry-page.sale-wholesale-page .sale-section-title-with-meta .purchase-top-meta.sale-top-meta { grid-template-columns:minmax(0, 300px) minmax(0, 150px) !important; }
+ body .purchase-entry-page.sale-wholesale-page .sale-top-meta > .sale-bill-notes {
+  grid-column:1 / -1 !important;
+  justify-self:start;
+ }
 }
 @media(max-width:600px) {
  body .purchase-entry-page.sale-wholesale-page .sale-section-title-with-meta .purchase-top-meta.sale-top-meta { grid-template-columns:minmax(0, 300px) !important; gap:12px !important; }

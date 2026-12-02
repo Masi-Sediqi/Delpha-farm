@@ -78,6 +78,7 @@ const text = {
     unitPrice: "Purchase price / piece",
     salePrice: "Sale price / piece",
     addMedicine: "Add",
+    itemPurchaseDate: "Purchase date",
     expiryDate: "Expiry date (Gregorian)",
     total: "Total",
     stock: "Current stock",
@@ -144,6 +145,7 @@ const text = {
     unitPrice: "قیمت خرید فی دانه",
     salePrice: "قیمت فروش فی دانه",
     addMedicine: "اضافه",
+    itemPurchaseDate: "تاریخ خریداری",
     expiryDate: "تاریخ انقضا (میلادی)",
     total: "جمله",
     stock: "موجودی فعلی",
@@ -210,6 +212,7 @@ const text = {
     unitPrice: "د هرې دانې د پېرود بیه",
     salePrice: "د هرې دانې د پلور بیه",
     addMedicine: "اضافه",
+    itemPurchaseDate: "د پېرود نېټه",
     expiryDate: "د ختمېدو نېټه (میلادي)",
     total: "ټول",
     stock: "اوسنی موجودي",
@@ -476,6 +479,7 @@ function PurchaseNew() {
         manufacturerId: row.manufacturerId || row.companyId || manufacturerIdForProduct(product),
         manufacturerName: row.manufacturerName || row.companyName || product?.manufacturerName || product?.companyName || "",
         batchNo: row.batchNo || row.batch || "",
+        purchaseDate: row.purchaseDate || "",
         expiryDate: row.expiryDate || row.expiry || "",
       };
     }).filter((row) => row.productId);
@@ -559,6 +563,7 @@ function PurchaseNew() {
       manufacturerId: manufacturerIdForProduct(product),
       manufacturerName: manufacturers.find((item) => String(item.id) === String(manufacturerIdForProduct(product)))?.name || product.manufacturerName || product.companyName || "",
       batchNo: "",
+      purchaseDate: "",
       expiryDate: "",
     }]);
     setQuery("");
@@ -813,6 +818,7 @@ function PurchaseNew() {
       manufacturerName: row.manufacturerName || "",
       batchNo: String(row.batchNo || "").trim(),
       expiryDate: row.expiryDate || "",
+      purchaseDate: row.purchaseDate || purchaseDate,
       movementDate: purchaseDate,
       createdAt: now,
       updatedAt: now,
@@ -980,7 +986,7 @@ function PurchaseNew() {
               <div className="purchase-carton-grid">
                 {items.length > 0 && (
                   <div className="purchase-carton-grid-head" aria-hidden="true">
-                    {[productLabel, t.company, t.actualQty, t.pieceQty, t.unitPrice, `${t.salePrice} (${saleCurrency})`, t.total, language === "en" ? "Batch Number" : "بچ نمبر", t.expiryDate, ""].map((label) => (
+                    {[productLabel, t.company, t.actualQty, t.pieceQty, t.unitPrice, `${t.salePrice} (${saleCurrency})`, t.total, language === "en" ? "Batch Number" : "بچ نمبر", t.itemPurchaseDate, t.expiryDate, ""].map((label) => (
                       <span key={label}>{label}</span>
                     ))}
                   </div>
@@ -1068,6 +1074,14 @@ function PurchaseNew() {
                         aria-label={language === "en" ? "Batch Number" : "بچ نمبر"}
                         onChange={(e) => updateItemField(row.lineId, { batchNo: e.target.value })} />
                     </label>
+                    <div className="purchase-item-date-field">
+                      <label htmlFor={`purchase-date-${row.lineId}`}><span>{t.itemPurchaseDate}</span></label>
+                      <ShamsiDateInput
+                        id={`purchase-date-${row.lineId}`}
+                        value={row.purchaseDate || purchaseDate}
+                        onChange={(e) => updateItemField(row.lineId, { purchaseDate: e.target.value })}
+                      />
+                    </div>
                     <label className="purchase-expiry-field">
                       <span>{t.expiryDate}</span>
                       <input

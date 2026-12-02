@@ -16,6 +16,29 @@
 /* Inventory quick actions: keep buttons usable on both desktop and mobile. */
 .inventory-adjust-actions { flex-wrap: wrap; gap: 10px; }
 
+.inventory-adjust-records table { min-width: 580px; }
+.inventory-adjust-record-products { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.inventory-adjust-record-products li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; white-space: normal; }
+.inventory-adjust-record-products small { color: var(--text-muted, #64748b); overflow-wrap: anywhere; }
+.inventory-adjust-record-actions { display: flex; align-items: center; gap: 6px; }
+.inventory-adjust-record-actions button,
+.inventory-adjust-record-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color, #dbe2ea);
+  border-radius: 8px;
+  background: var(--card-bg, #fff);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.inventory-adjust-record-button { background: #08735a; color: #fff; font-weight: 700; }
+.inventory-adjust-record-actions button:last-child { color: var(--danger-color, #dc2626); }
+.inventory-adjust-record-actions button:disabled,
+.inventory-adjust-record-button:disabled { opacity: .6; cursor: wait; }
+
 /* Portal modal: keep the header and save actions within the viewport. */
 .inventory-adjust-overlay {
   box-sizing:border-box;
@@ -57,6 +80,7 @@
   padding:12px 0 0;
   flex-wrap:wrap;
 }
+.inventory-adjust-dialog > footer button:only-child { margin-inline-start:auto; }
 .inventory-adjust-table-wrap::-webkit-scrollbar { width:12px; height:12px; }
 .inventory-adjust-table-wrap::-webkit-scrollbar-thumb { background:#7ca999; border:3px solid #0d332d; border-radius:8px; }
 @media(max-width:650px) {

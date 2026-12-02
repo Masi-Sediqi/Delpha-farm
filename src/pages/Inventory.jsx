@@ -14,9 +14,10 @@ import {
   CalendarClock,
   BarChart3,
   Table2,
-  SlidersHorizontal, X, Plus, Minus, PackagePlus, FileSpreadsheet,
+  SlidersHorizontal, X, Plus, PackagePlus, FileSpreadsheet, Pencil, Trash2,
 } from "lucide-react";
 import { notify } from "../utils/notify";
+import { confirmAction } from "../utils/confirmDialog";
 import { todayDateValue } from "../utils/afghanDate";
 import { useJsonCollection } from "../hooks/useJsonCollection";
 import {
@@ -34,14 +35,24 @@ import {
   allocateProductBatchesFEFO,
   getProductStock,
   getProductStockTotals,
+  stockMovementId,
   stockNumber,
 } from "../utils/stock";
+import { groupInventoryAdjustments, nextAdjustmentNumber, withoutAdjustment, worsensBatchStock } from "../utils/inventoryAdjustments";
 import { countryNameById, groupNameById } from "../utils/productMasterData";
 import "./Inventory.css";
 import "./InventoryAdjustment.css";
 
 const languageKey = "afghan-power-language";
 const rtlLanguages = new Set(["fa", "ps"]);
+const newAdjustmentRow = () => ({ id: `${Date.now()}-${Math.random()}`, productId: "", add: "", subtract: "", details: "" });
+const adjustmentAddDetails = "مقدار اصلاحیه افزود گردید";
+const adjustmentSubtractDetails = "مقدار اصلاحیه کسر گردید";
+const adjustmentLabels = {
+  en: { newRecord: "New adjustment", number: "Record number", edit: "Edit", delete: "Delete", actions: "Actions", empty: "No inventory adjustments recorded." },
+  fa: { newRecord: "اصلاح جدید", number: "نمبر ریکارد", edit: "ویرایش", delete: "حذف", actions: "عملیات", empty: "هنوز اصلاح موجودی ثبت نشده است." },
+  ps: { newRecord: "نوې اصلاح", number: "د ریکارډ شمېره", edit: "سمون", delete: "حذف", actions: "کړنې", empty: "د موجودۍ اصلاح لا نه ده ثبت شوې." },
+};
 
 const translations = {
   en: {
@@ -321,7 +332,7 @@ function InventoryAreaTooltip({ active, payload, label, t }) {
 export default function Inventory() {
   const navigate = useNavigate();
   const [products] = useJsonCollection("products");
-  const [stockMovements, setStockMovements] = useJsonCollection("stockMovements");
+  const [stockMovements, setStockMovements, reloadStockMovements] = useJsonCollection("stockMovements");
   const [sales] = useJsonCollection("salesRegister");
   const [purchases] = useJsonCollection("purchases");
   const [purchaseItems] = useJsonCollection("purchaseItems");
@@ -361,61 +372,105 @@ export default function Inventory() {
       previousFocus?.focus?.();
     };
   }, [adjustOpen]);
-  const newAdjustmentRow = () => ({ id: `${Date.now()}-${Math.random()}`, productId: "", add: "", subtract: "", details: "" });
-  const [adjustRows, setAdjustRows] = useState(() => Array.from({ length: 6 }, newAdjustmentRow));
+  const [adjustRows, setAdjustRows] = useState([]);
   const [adjustSaving, setAdjustSaving] = useState(false);
-  const adjustNumber = useMemo(() => `ADJ${String(new Set(stockMovements.filter((item) => item.referenceType === "adjustment").map((item) => item.referenceNumber || item.referenceId)).size + 1).padStart(5, "0")}`, [stockMovements]);
+  const [editingAdjustment, setEditingAdjustment] = useState(null);
+  const adjustmentRecords = useMemo(() => groupInventoryAdjustments(stockMovements), [stockMovements]);
+  const adjustNumber = editingAdjustment?.number || nextAdjustmentNumber(adjustmentRecords);
+  const adjustDate = editingAdjustment?.date || todayDateValue();
+  const adjustmentStock = useMemo(() => withoutAdjustment(stockMovements, editingAdjustment), [stockMovements, editingAdjustment]);
+  const openAdjustment = (record = null) => {
+    setEditingAdjustment(record);
+    setAdjustRows(record ? record.rows.map((row) => ({ ...row, add: row.add || "", subtract: row.subtract || "" })) : Array.from({ length: 6 }, newAdjustmentRow));
+    setAdjustOpen(true);
+  };
   const updateAdjustmentRow = (id, patch) => setAdjustRows((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row));
   const updateAdjustmentQuantity = (row, field, value) => {
     const otherField = field === "add" ? "subtract" : "add";
     const quantities = { [field]: value, [otherField]: value ? "" : row[otherField] };
-    let details = "";
-    if (Number(quantities.add) > 0) details = "مقدار اصلاحیه افزود گردید";
-    if (Number(quantities.subtract) > 0) details = "مقدار اصلاحیه کسر گردید";
+    let details = row.details;
+    if (!details || details === adjustmentAddDetails || details === adjustmentSubtractDetails) {
+      details = Number(quantities.add) > 0 ? adjustmentAddDetails : Number(quantities.subtract) > 0 ? adjustmentSubtractDetails : "";
+    }
     updateAdjustmentRow(row.id, { ...quantities, details });
   };
-  const saveAdjustment = async () => {
+  const saveAdjustment = async (startNew = false) => {
+    if (adjustSaving) return;
+    if (editingAdjustment && JSON.stringify(adjustmentRecords.find((record) => record.key === editingAdjustment.key)?.movements) !== JSON.stringify(editingAdjustment.movements)) {
+      return notify("این اصلاح موجودی تغییر کرده است. فورم را دوباره باز کنید.", "warning");
+    }
     const prepared = adjustRows.filter((row) => row.productId || row.add || row.subtract || row.details.trim());
     if (!prepared.length) return notify("حداقل یک جنس را برای اصلاح انتخاب کنید.", "warning");
     const productsMap = new Map(products.map((product) => [String(product.id), product]));
     const duplicateCheck = new Set();
+    const originals = new Map(editingAdjustment?.rows.map((row) => [row.productId, row]));
+    const now = new Date().toISOString();
+    const referenceId = editingAdjustment?.id || `ADJ-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const movements = [];
     for (const row of prepared) {
       const plus = Number(row.add || 0), minus = Number(row.subtract || 0);
       if (!productsMap.has(String(row.productId)) || !Number.isSafeInteger(plus) || !Number.isSafeInteger(minus) || plus < 0 || minus < 0 || (plus > 0) === (minus > 0) || !row.details.trim()) return notify("برای هر ردیف، جنس، تفصیلات و فقط یک مقدار مثبت در + یا - درج کنید.", "warning");
       if (duplicateCheck.has(String(row.productId))) return notify("هر جنس را تنها یک بار در همین اصلاح ثبت کنید.", "warning");
       duplicateCheck.add(String(row.productId));
-      if (minus > getProductStock(stockMovements, row.productId, 0)) return notify("مقدار خروج بیشتر از موجودی فعلی جنس است.", "warning");
-      if (minus > 0 && allocateProductBatchesFEFO(stockMovements, row.productId, minus).unallocated > 0) return notify("بچ‌های موجودی برای کسر این مقدار کافی نیستند.", "warning");
-    }
-    const now = new Date().toISOString();
-    const referenceId = `ADJ-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const movements = prepared.flatMap((row, index) => {
-      const plus = Number(row.add || 0), minus = Number(row.subtract || 0);
-      const batches = minus > 0 ? allocateProductBatchesFEFO(stockMovements, row.productId, minus) : null;
-      if (batches?.unallocated > 0) return [];
+      const details = row.details.trim();
+      const original = originals.get(String(row.productId));
+      const previous = editingAdjustment?.movements.filter((movement) => String(movement.productId) === String(row.productId)) || [];
+      if (original?.add === plus && original.subtract === minus) {
+        movements.push(...previous.map((movement) => (
+          movement.referenceId === referenceId && original.details === details
+            ? movement : { ...movement, referenceId, referenceNumber: adjustNumber, note: details, description: details, updatedAt: now }
+        )));
+        continue;
+      }
+      if (minus > 0 && minus > getProductStock(adjustmentStock, row.productId, 0)) return notify("مقدار خروج بیشتر از موجودی فعلی جنس است.", "warning");
+      const batches = minus > 0 ? allocateProductBatchesFEFO(adjustmentStock, row.productId, minus) : null;
+      if (batches?.unallocated > 1e-8) return notify("بچ‌های موجودی برای کسر این مقدار کافی نیستند.", "warning");
       const portions = plus > 0 ? [{ batchNo: "UNBATCHED", quantity: plus }] : batches.allocations;
-      return portions.map((portion, batchIndex) => ({
-        id: `stock-adjustment-${referenceId}-${index + 1}-${batchIndex + 1}`,
+      movements.push(...portions.map((portion, batchIndex) => ({
+        id: previous[batchIndex]?.id || stockMovementId("adjustment", referenceId, row.productId, batchIndex + 1),
         productId: row.productId, referenceType: "adjustment", movementType: "adjustment",
         referenceId, referenceNumber: adjustNumber,
         quantityIn: plus > 0 ? portion.quantity : 0,
         quantityOut: minus > 0 ? portion.quantity : 0,
-        movementDate: todayDateValue(), note: row.details.trim(), description: row.details.trim(),
-        batchNo: portion.batchNo || "UNBATCHED", expiryDate: portion.expiryDate || "", createdAt: now, updatedAt: now,
-      }));
-    });
-    if (!movements.length) return notify("برای اصلاح منفی موجودی، بچ‌های موجود را بررسی کنید.", "warning");
+        movementDate: adjustDate, note: details, description: details,
+        batchNo: portion.batchNo || "UNBATCHED", expiryDate: portion.expiryDate || "", createdAt: editingAdjustment?.createdAt || now, updatedAt: now,
+      })));
+    }
+    const next = [...adjustmentStock, ...movements];
+    const affected = [...prepared, ...(editingAdjustment?.rows || [])].map((row) => String(row.productId));
+    if (worsensBatchStock(stockMovements, next, affected)) return notify("این تغییر باعث کمبود موجودی در یکی از بچ‌ها می‌شود.", "warning");
     setAdjustSaving(true);
     try {
-      if (await setStockMovements([...stockMovements, ...movements])) {
-        setAdjustOpen(false);
-        setAdjustRows(Array.from({ length: 6 }, newAdjustmentRow));
-        notify(`${movements.length} ردیف اصلاح موجودی ثبت شد.`, "success");
-      }
+      if (await setStockMovements(next, { expectedItems: stockMovements, rebase: false })) {
+        if (startNew) openAdjustment();
+        else setAdjustOpen(false);
+        setActiveTab("adjustments");
+        notify(editingAdjustment ? "اصلاح موجودی ویرایش شد." : "ریکارد اصلاح موجودی ثبت شد.", "success");
+      } else await reloadStockMovements();
+    } finally { setAdjustSaving(false); }
+  };
+  const deleteAdjustment = async (record) => {
+    if (adjustSaving) return;
+    const next = withoutAdjustment(stockMovements, record);
+    if (worsensBatchStock(stockMovements, next, record.rows.map((row) => row.productId))) {
+      return notify("حذف این اصلاح باعث کمبود موجودی در یکی از بچ‌ها می‌شود.", "warning");
+    }
+    setAdjustSaving(true);
+    try {
+      const confirmed = await confirmAction({
+        title: "حذف اصلاح موجودی",
+        message: `ریکارد «${record.number}» حذف شده و تأثیر آن بر موجودی برگردانده می‌شود.`,
+        confirmText: "حذف", cancelText: "انصراف",
+      });
+      if (!confirmed) return;
+      if (await setStockMovements(next, { expectedItems: stockMovements, rebase: false })) {
+        notify("ریکارد اصلاح موجودی حذف شد.", "success");
+      } else await reloadStockMovements();
     } finally { setAdjustSaving(false); }
   };
 
   const t = translations[language] || translations.en;
+  const adjustmentText = adjustmentLabels[language] || adjustmentLabels.en;
   const direction = rtlLanguages.has(language) ? "rtl" : "ltr";
 
   useEffect(() => {
@@ -702,22 +757,25 @@ export default function Inventory() {
       <div className="inventory-adjust-actions">
         <button type="button" onClick={() => navigate("/products")}><Boxes size={17}/> مدیریت محصولات</button>
         <button type="button" onClick={() => navigate("/products?new=1")}><PackagePlus size={17}/> جنس جدید</button>
-        <button type="button" onClick={() => setAdjustOpen(true)}><SlidersHorizontal size={17}/> اصلاح موجودی</button>
+        <button type="button" disabled={adjustSaving} onClick={() => openAdjustment()}><SlidersHorizontal size={17}/>{t.adjustment}</button>
         <button className="inventory-stock-report-button" type="button" disabled={reportExporting} onClick={exportCurrentInventory}><FileSpreadsheet size={17}/>{reportExporting ? "..." : t.inventoryReport}</button>
       </div>
       {adjustOpen && createPortal(<div className="inventory-adjust-overlay"><section className="inventory-adjust-dialog" role="dialog" aria-modal="true" aria-label="اصلاح موجودی" dir="rtl">
-        <header><h2>اصلاح موجودی جنس</h2><button type="button" aria-label="بستن" onClick={() => setAdjustOpen(false)}><X size={20}/></button></header>
-        <div className="inventory-adjust-meta"><strong>نمبر ریکارد: {adjustNumber}</strong><span>تاریخ: {formatAfghanDate(todayDateValue())}</span></div>
+        <header><h2>{editingAdjustment ? "ویرایش اصلاح موجودی" : "اصلاح موجودی جنس"}</h2><button type="button" aria-label="بستن" disabled={adjustSaving} onClick={() => setAdjustOpen(false)}><X size={20}/></button></header>
+        <div className="inventory-adjust-meta"><strong>نمبر ریکارد: {adjustNumber}</strong><span>تاریخ: {formatAfghanDate(adjustDate)}</span></div>
         <div className="inventory-adjust-table-wrap"><table className="inventory-adjust-table"><thead><tr><th>نام جنس</th><th>موجود</th><th>افزودن +</th><th>کسر -</th><th>تفصیلات</th><th></th></tr></thead><tbody>{adjustRows.map((row) => <tr key={row.id}>
           <td><PartySearchSelect records={products} partyType="product" portal language={language} placeholder="انتخاب جنس..." value={row.productId} onChange={(id) => updateAdjustmentRow(row.id, { productId: id })}/></td>
-          <td>{row.productId ? getProductStock(stockMovements, row.productId, 0).toLocaleString("en-US") : "0"}</td>
+          <td>{row.productId ? getProductStock(adjustmentStock, row.productId, 0).toLocaleString("en-US") : "0"}</td>
           <td><input aria-label="افزودن" type="number" lang="en" min="0" step="1" value={row.add} onChange={(event) => updateAdjustmentQuantity(row, "add", event.target.value)}/></td>
           <td><input aria-label="کسر" type="number" lang="en" min="0" step="1" value={row.subtract} onChange={(event) => updateAdjustmentQuantity(row, "subtract", event.target.value)}/></td>
           <td><textarea aria-label="تفصیلات" rows="2" maxLength={300} value={row.details} onChange={(event) => updateAdjustmentRow(row.id, { details: event.target.value })}/></td>
           <td><button type="button" aria-label="حذف ردیف" onClick={() => setAdjustRows((rows) => rows.length === 1 ? [newAdjustmentRow()] : rows.filter((item) => item.id !== row.id))}><X size={15}/></button></td>
         </tr>)}</tbody></table></div>
         <button className="inventory-adjust-add-row" type="button" onClick={() => setAdjustRows((rows) => [...rows, newAdjustmentRow()])}><Plus size={16}/> افزودن ردیف</button>
-        <footer><button type="button" onClick={() => setAdjustOpen(false)}>انصراف</button><button type="button" disabled={adjustSaving} onClick={saveAdjustment}>{adjustSaving ? "در حال ثبت..." : "ثبت اصلاح موجودی"}</button></footer>
+        <footer>
+          {editingAdjustment && <button type="button" disabled={adjustSaving} onClick={() => saveAdjustment(true)}>ذخیره و اصلاح جدید</button>}
+          <button type="button" disabled={adjustSaving} onClick={() => saveAdjustment()}>{adjustSaving ? "در حال ثبت..." : editingAdjustment ? "ذخیره تغییرات" : "ثبت اصلاح موجودی"}</button>
+        </footer>
       </section></div>, document.body)}
       {reportMenu && createPortal(<div className="inventory-product-report-menu" role="menu" style={{ top: reportMenu.top, left: reportMenu.left }}>
         {[["out", t.flowOut], ["in", t.flowIn], ["both", t.flowBoth]].map(([flow, label]) => <button type="button" role="menuitem" key={flow} disabled={reportExporting} onClick={() => { const productId = reportMenu.productId; setReportMenu(null); exportProductMovements(productId, flow); }}>{label}</button>)}
@@ -732,11 +790,14 @@ export default function Inventory() {
       <section className="inventory-card">
         <div className="inventory-toolbar">
           <div className="inventory-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={activeTab === "adjustments"} aria-controls="inventory-adjustment-records" className={activeTab === "adjustments" ? "active" : ""} onClick={() => setActiveTab("adjustments")}><SlidersHorizontal size={16} />{t.adjustment}</button>
             <button className={activeTab === "products" ? "active" : ""} onClick={() => setActiveTab("products")}><Boxes size={16} />{t.products}</button>
             <button className={activeTab === "batches" ? "active" : ""} onClick={() => setActiveTab("batches")}><Layers3 size={16} />{t.batches}</button>
             <button className={activeTab === "movements" ? "active" : ""} onClick={() => setActiveTab("movements")}><ArrowDownToLine size={16} />{t.movements}</button>
           </div>
-          <div className="inventory-toolbar-actions">
+          {activeTab === "adjustments" ? (
+            <button className="inventory-adjust-record-button" type="button" disabled={adjustSaving} onClick={() => openAdjustment()}><Plus size={16} />{adjustmentText.newRecord}</button>
+          ) : <div className="inventory-toolbar-actions">
             {activeTab === "products" && (
               <div className="inventory-view-toggle" aria-label="Inventory view mode">
                 <button className={viewMode === "record" ? "active" : ""} onClick={() => setViewMode("record")}><Table2 size={15} />{t.recordView}</button>
@@ -749,8 +810,44 @@ export default function Inventory() {
               ))}
             </div>
             <label className="inventory-search"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t.search} /></label>
-          </div>
+          </div>}
         </div>
+
+        {activeTab === "adjustments" && (
+          <div id="inventory-adjustment-records" role="tabpanel" aria-label={t.adjustment} className="inventory-table-wrap inventory-adjust-records">
+            <table>
+              <thead><tr><th>{adjustmentText.number}</th><th>{t.movementDate}</th><th>{t.product}</th><th>{adjustmentText.actions}</th></tr></thead>
+              <tbody>
+                {adjustmentRecords.map((record) => (
+                  <tr key={record.key}>
+                    <td><bdi>{record.number || "—"}</bdi></td>
+                    <td>{formatAfghanDate(record.date) || "—"}</td>
+                    <td>
+                      <ul className="inventory-adjust-record-products">
+                        {record.rows.map((row) => {
+                          const product = products.find((item) => String(item.id) === row.productId);
+                          return <li key={row.id}>
+                            <strong>{product?.productName || product?.name || row.productId}</strong>
+                            {row.add > 0 && <span className="inventory-in-number"><bdi>+{row.add.toLocaleString("en-US")}</bdi> {t.pieces}</span>}
+                            {row.subtract > 0 && <span className="inventory-out-number"><bdi>−{row.subtract.toLocaleString("en-US")}</bdi> {t.pieces}</span>}
+                            {row.details && <small>{row.details}</small>}
+                          </li>;
+                        })}
+                      </ul>
+                    </td>
+                    <td>
+                      <div className="inventory-adjust-record-actions">
+                        <button type="button" disabled={adjustSaving} onClick={() => openAdjustment(record)}><Pencil size={15} />{adjustmentText.edit}</button>
+                        <button type="button" disabled={adjustSaving} onClick={() => deleteAdjustment(record)}><Trash2 size={15} />{adjustmentText.delete}</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!adjustmentRecords.length && <tr><td colSpan={4} className="inventory-empty">{adjustmentText.empty}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {activeTab === "products" && viewMode === "record" && (
           <div className="inventory-table-wrap">
