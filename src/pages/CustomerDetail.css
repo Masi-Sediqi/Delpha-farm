@@ -97,7 +97,7 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
 .customer-ledger-document-table .customer-ledger-document-description { text-align: start; white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
 @media screen {
   .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table table { table-layout: fixed; }
-  .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:nth-child(5) { width: 33%; }
+  .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:nth-child(5) { width: 39%; }
   .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table :is(th, td) {
     white-space: normal;
     overflow-wrap: anywhere;
