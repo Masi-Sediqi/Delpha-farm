@@ -753,7 +753,7 @@ function App() {
               <Route path="/cash-journal" element={protect("cashJournal", <CashFlow />)} />
               <Route path="/receivables-payables" element={protect("reports", <ReceivablesPayables />)} />
               <Route path="/general-journal" element={protect("generalJournal", <GeneralJournal />)} />
-              <Route path="/sale-detail/:saleId/print" element={protect("sales", <SaleDetail autoPrint canPrint />, "print")} />
+              <Route path="/sale-detail/:saleId/print" element={protect("sales", <SaleDetail canPrint />, "print")} />
               <Route path="/sale-detail/:saleId" element={protect("sales", <SaleDetail canPrint={hasPermission(currentUser, "sales", "print")} />, "details")} />
               <Route path="/reports" element={protect("reports", <Reports />)} />
               <Route path="/trash" element={protect("trash", <Trash />)} />

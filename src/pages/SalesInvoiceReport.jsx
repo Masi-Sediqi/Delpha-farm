@@ -2,7 +2,7 @@ import "./SalesInvoiceReport.css";
 
 const amount = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 3 });
 
-export default function SalesInvoiceReport({ rows, sales, customers, company, showBatchNumbers = false }) {
+export default function SalesInvoiceReport({ rows, sales, customers, company, showBatchNumbers = false, previousBalance }) {
   const bills = new Map();
   for (const row of rows) {
     if (!bills.has(row.saleId)) bills.set(row.saleId, []);
@@ -36,12 +36,10 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
           <div className="sales-invoice-customer">
             <div>تعداد اقلام: <bdi>{lines.length}</bdi></div>
             <div>شماره مسلسل: <bdi>{sale?.systemBillNumber || sale?.systemBillNo || "—"}</bdi></div>
-            <div>اسم مشتری: <strong>{first.party}</strong></div>
+            <div className="sales-invoice-customer-name">اسم مشتری: <strong>{first.party}</strong></div>
             <div>آدرس: {customer?.address || sale?.customerAddress || "—"}</div>
           </div>
           <dl>
-            <div><dt>ویزیتور:</dt><dd className="sales-invoice-staff">{sale?.visitor || "×"}</dd></div>
-            <div><dt>سیلزمین:</dt><dd className="sales-invoice-staff">{sale?.salesperson || "×"}</dd></div>
             <div><dt>نمبر بل:</dt><dd>{first.invoiceNumber}</dd></div>
             <div><dt>تاریخ - ش:</dt><dd>{first.dateS}</dd></div>
             <div><dt>تاریخ - م:</dt><dd>{first.dateM || "—"}</dd></div>
@@ -64,6 +62,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
             <div><dt>مجموع ناخالص {currency}:</dt><dd className="sales-invoice-gross">{amount(gross)}</dd></div>
             <div><dt>مجموع تخفیف:</dt><dd>{amount(discount)}</dd></div>
             <div><dt>مجموع خالص:</dt><dd>{amount(total)}</dd></div>
+            {fullBill && previousBalance != null && <div><dt>باقی گذشته:</dt><dd>{amount(previousBalance)}</dd></div>}
             {fullBill && sale?.paidAmount != null && <div><dt>رسید نقدی:</dt><dd>{amount(sale.paidAmount)}</dd></div>}
             {fullBill && sale?.remainingAmount != null && <div><dt>صرف باقی:</dt><dd className="sales-invoice-balance">{amount(sale.remainingAmount)}</dd></div>}
           </dl>

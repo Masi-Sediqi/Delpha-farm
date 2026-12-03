@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download, FileText, Printer, X } from "lucide-react";
 import { useJsonCollection } from "../hooks/useJsonCollection";
-import { formatAfghanDate, formatDateTime } from "../utils/afghanDate";
+import { afghanToGregorian, formatAfghanDate } from "../utils/afghanDate";
+import { accountCurrency, partyAccountRows } from "../utils/partyAccounts";
 import { downloadSaleInvoice } from "../utils/downloadSaleInvoice";
 import { notify } from "../utils/notify";
 import SalesInvoiceReport from "./SalesInvoiceReport";
@@ -96,14 +97,16 @@ const translations = {
 };
 
 const numeric = (value) => Math.max(Number(value || 0), 0);
-const money = (value) => numeric(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-export default function SaleDetail({ autoPrint = false, canPrint = false }) {
+export default function SaleDetail({ canPrint = false }) {
   const { saleId } = useParams();
   const navigate = useNavigate();
   const [sales] = useJsonCollection("salesRegister");
   const [settings] = useJsonCollection("settings");
-  const [customers] = useJsonCollection("customerRegistry", { enabled: canPrint });
+  const [customers] = useJsonCollection("customerRegistry");
+  const [returns] = useJsonCollection("saleReturns");
+  const [payments] = useJsonCollection("customerPayments");
+  const [journal] = useJsonCollection("partyCashTransactions");
   const [showBatchNumbers, setShowBatchNumbers] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const invoiceRef = useRef(null);
@@ -113,8 +116,6 @@ export default function SaleDetail({ autoPrint = false, canPrint = false }) {
   const direction = rtlLanguages.has(language) ? "rtl" : "ltr";
   const sale = sales.find((item) => String(item.id) === String(saleId));
   const company = settings?.[0] || {};
-  const companyName = company.companyName || "Company Name";
-  const companySubtitle = company.systemSubtitle || "Pharmacy & Medicine Management System";
 
   useEffect(() => {
     const syncLanguage = () => setLanguage(localStorage.getItem(languageKey) || "en");
@@ -125,12 +126,6 @@ export default function SaleDetail({ autoPrint = false, canPrint = false }) {
       window.removeEventListener("storage", syncLanguage);
     };
   }, []);
-
-  const totals = useMemo(() => ({
-    total: numeric(sale?.totalAmount),
-    paid: numeric(sale?.paidAmount),
-    due: numeric(sale?.remainingAmount),
-  }), [sale]);
 
   const downloadPdf = async () => {
     const invoice = invoiceRef.current?.querySelector(".sales-invoice-document");
@@ -161,6 +156,21 @@ export default function SaleDetail({ autoPrint = false, canPrint = false }) {
 
   const items = sale.items?.length ? sale.items : [{}];
   const date = String(sale.saleDate || sale.createdAt || "").slice(0, 10);
+  const precedesSale = (row, transactionDate) => {
+    const raw = String(transactionDate || row.createdAt || "").slice(0, 10);
+    const parts = raw.match(/^(1[23456]\d{2})[-/](\d{1,2})[-/](\d{1,2})$/);
+    const day = parts ? afghanToGregorian(Number(parts[1]), Number(parts[2]), Number(parts[3])) : raw;
+    return day < date || (day === date && (Date.parse(row.createdAt) || 0) < (Date.parse(sale.createdAt) || 0));
+  };
+  const customer = customers.find(row => String(row.id) === String(sale.customerId));
+  const previousBalance = customer ? partyAccountRows({
+    type: "customer",
+    parties: [customer.openingBalanceDate && !precedesSale(customer, customer.openingBalanceDate) ? { ...customer, openingBalance: 0 } : customer],
+    invoices: sales.filter(row => row !== sale && precedesSale(row, row.saleDate || row.date)),
+    returns: returns.filter(row => String(row.saleId) !== String(sale.id) && precedesSale(row, row.returnDate || row.date)),
+    payments: payments.filter(row => precedesSale(row, row.date)),
+    journal: journal.filter(row => precedesSale(row, row.date)),
+  }).find(row => row.currency === accountCurrency(sale.currency || customer.currency))?.balance ?? 0 : undefined;
   const solar = formatAfghanDate(date, { pad: true });
   const invoiceRows = items.map((item, index) => {
     const quantity = numeric(item.quantity);
@@ -206,75 +216,9 @@ export default function SaleDetail({ autoPrint = false, canPrint = false }) {
         </div>
       </div>
 
-      {canPrint && <div ref={invoiceRef} className={`sale-detail-invoice-output report-sheet ${autoPrint ? "sale-detail-invoice-preview" : ""}`}>
-        <SalesInvoiceReport rows={invoiceRows} sales={[sale]} customers={customers} company={company} showBatchNumbers={showBatchNumbers} />
-      </div>}
-      {(!autoPrint || !canPrint) && <main className="sale-detail-sheet">
-        <header className="sale-detail-brand">
-          <div className="sale-detail-logo">
-            {company.logo ? <img src={company.logo} alt={companyName} /> : <span>{companyName.slice(0, 1)}</span>}
-          </div>
-          <div>
-            <h2>{companyName}</h2>
-            <p>{companySubtitle}</p>
-          </div>
-          <div className="sale-detail-brand-note">
-            <strong>{t.report}</strong>
-            <span>{formatDateTime(sale.saleDate || sale.createdAt)}</span>
-          </div>
-        </header>
-
-        <section className="sale-detail-title">
-          <span>{t.report}</span>
-          <h1>{t.title}</h1>
-          <p>{sale.invoiceNumber}</p>
-        </section>
-
-        <section className="sale-detail-meta">
-          <article><span>{t.invoiceNo}</span><strong>{sale.invoiceNumber}</strong></article>
-          <article><span>{t.customer}</span><strong>{sale.customerName || "—"}</strong></article>
-          <article><span>{t.date}</span><strong>{formatDateTime(sale.saleDate || sale.createdAt)}</strong></article>
-          <article><span>{t.paymentType}</span><strong>{sale.paymentMode === "installment" ? t.installment : t.cash}</strong></article>
-        </section>
-
-        <section className="sale-detail-table">
-          <table>
-            <thead>
-              <tr><th>#</th><th>{t.product}</th><th>{t.group}</th><th>{t.quantity}</th><th>{t.salePrice}</th><th>{t.discount}</th><th>{t.lineTotal}</th></tr>
-            </thead>
-            <tbody>
-              {(sale.items || []).map((item, index) => (
-                <tr key={`${item.productId}-${index}`}>
-                  <td>{index + 1}</td>
-                  <td><strong>{item.productName || "—"}</strong></td>
-                  <td>{item.group || "—"}</td>
-                  <td>{money(item.quantity)}</td>
-                  <td>{money(item.salePrice)}</td>
-                  <td>{money(item.discount)}</td>
-                  <td>{money(item.lineTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section className="sale-detail-bottom">
-          <div className="sale-detail-notes">
-            <span>{t.notes}</span>
-            <p>{sale.notes || "—"}</p>
-          </div>
-          <div className="sale-detail-totals">
-            <div><span>{t.total}</span><strong>{money(totals.total)}</strong></div>
-            <div><span>{t.paid}</span><strong>{money(totals.paid)}</strong></div>
-            <div><span>{t.due}</span><strong>{money(totals.due)}</strong></div>
-          </div>
-        </section>
-
-        <footer className="sale-detail-footer">
-          <span>{t.powered} {companyName}</span>
-          <span>{sale.invoiceNumber}</span>
-        </footer>
-      </main>}
+      <div ref={invoiceRef} className="sale-detail-invoice-output report-sheet">
+        <SalesInvoiceReport rows={invoiceRows} sales={[sale]} customers={customers} company={company} showBatchNumbers={showBatchNumbers} previousBalance={previousBalance} />
+      </div>
     </div>
   );
 }

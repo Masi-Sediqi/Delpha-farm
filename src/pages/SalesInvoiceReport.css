@@ -18,7 +18,7 @@
 .sales-invoice-document dl { margin: 0; min-width: 145px; }
 .sales-invoice-document dl > div { display: flex; justify-content: space-between; gap: 4px; }
 .sales-invoice-document dd { margin: 0; min-width: 74px; text-align: center; direction: ltr; }
-.sales-invoice-document .sales-invoice-staff { background: #e8eedd; text-align: left; }
+.sales-invoice-customer-name strong { display: inline; font: inherit; font-weight: 800; }
 .sales-invoice-document table { width: 100%; border-collapse: collapse; text-align: center; table-layout: fixed; border-block: 1px solid #222; white-space: normal; margin-top: 3px; }
 .sales-invoice-document table :is(th,td) { padding: 3px; color: #000; font: inherit; background: #fff; }
 .sales-invoice-document table th { border: 0; border-bottom: 1px solid #222; }

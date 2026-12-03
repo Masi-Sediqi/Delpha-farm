@@ -13,10 +13,10 @@ export async function downloadSaleInvoice(documentNode, filename) {
       page.querySelector("footer")?.remove();
     }
     return page;
-  }, filename);
+  }, filename, { sharp: true });
 }
 
-export async function downloadDocumentPdf(pageCount, buildPage, filename) {
+export async function downloadDocumentPdf(pageCount, buildPage, filename, { sharp = false } = {}) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   const stage = document.createElement("div");
   stage.dataset.salePdfStage = "true";
@@ -44,7 +44,8 @@ export async function downloadDocumentPdf(pageCount, buildPage, filename) {
       });
       if (index) pdf.addPage("letter", "portrait");
       const ratio = Math.min(width / canvas.width, height / canvas.height);
-      pdf.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", (width - canvas.width * ratio) / 2, 0, canvas.width * ratio, canvas.height * ratio);
+      const format = sharp ? "PNG" : "JPEG";
+      pdf.addImage(canvas.toDataURL(sharp ? "image/png" : "image/jpeg", 0.9), format, (width - canvas.width * ratio) / 2, 0, canvas.width * ratio, canvas.height * ratio);
       canvas.width = 0;
       canvas.height = 0;
     }

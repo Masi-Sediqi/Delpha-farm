@@ -753,7 +753,7 @@ export default function CustomerDetail() {
         page.append(ledgerDocument.querySelector("header").cloneNode(true),
           ledgerDocument.querySelector(".customer-ledger-document-meta").cloneNode(true), tableSection);
         return page;
-      }, `customer-ledger-${customerId}.pdf`);
+      }, `customer-ledger-${customerId}.pdf`, { sharp: true });
     } catch (error) {
       console.error("Customer ledger PDF export failed", error);
       notify(language === "fa" ? "فایل PDF لیجر ساخته نشد." : "Could not create the ledger PDF.", "error");
