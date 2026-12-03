@@ -87,21 +87,29 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
 .customer-ledger-document-heading h3 { background: #e8eedc; margin: 8px 0 0; font-size: 14px; }
 .customer-ledger-document-meta { display: flex; justify-content: space-between; gap: 10px; align-items: end; padding: 9px 0; font-size: 12px; }
 .customer-ledger-document-currency + .customer-ledger-document-currency { margin-top: 18px; }
-.customer-ledger-document-table table { min-width: 720px; border-block: 1px solid #252525; }
+.customer-ledger-document-table table {
+  min-width: 720px;
+  border-block: 1px solid #252525;
+  table-layout: fixed !important;
+}
 .customer-ledger-document-table th, .customer-ledger-document-table td {
   padding: 5px 7px; border: 1px dotted #c6c6c6; color: #181818; text-align: center;
   font-size: 11px; letter-spacing: normal; text-transform: none;
 }
 .customer-ledger-document-table th { background: #fff; border-block: 1px solid #252525; }
 .customer-ledger-document-table tbody tr:nth-child(odd) { background: #f0f1ef; }
-.customer-ledger-document-table .customer-ledger-document-description { text-align: start; white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
+.customer-ledger-document-table .customer-ledger-document-description {
+  text-align: start;
+  min-width: 0;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  line-height: 1.5;
+}
 @media screen {
-  .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table table { table-layout: fixed; }
+  .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:nth-child(1) { width: max(35px, 3%); }
+  .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:is(:nth-child(2), :nth-child(3)) { width: max(74px, 5%); }
+  .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:nth-child(4) { width: max(84px, 5.5%); }
   .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:nth-child(5) { width: 39%; }
-  .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table :is(th, td) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 .customer-ledger-document-total { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; background: #e8eedc; font-size: 12px; }
 
