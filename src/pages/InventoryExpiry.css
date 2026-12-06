@@ -55,11 +55,22 @@
 .expiry-status.expired{color:#9c1c1c;background:#fee3e3}
 .expiry-status.soon{color:#845209;background:#fff0c6}
 .expiry-status.missing{color:#45545b;background:#e7edf0}
-.expiry-export-pdf{position:fixed;top:0;left:-10000px;width:1050px;padding:20px;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif;font-size:11px;z-index:-1}
-.expiry-export-pdf h2{font-size:19px;color:#111}
-.expiry-export-pdf table{width:100%;border-collapse:collapse;direction:inherit}
-.expiry-export-pdf th,.expiry-export-pdf td{border:1px solid #bdcfc9;padding:7px 5px;text-align:start;color:#111}
-.expiry-export-pdf th{background:#e1f0e9;color:#111;font-weight:bold}
-.expiry-export-pdf tr{break-inside:avoid}
 @media(max-width:700px){.expiry-actions{width:100%}.expiry-actions button{flex:1;justify-content:center}}
 @media print{.expiry-table td{color:#000!important}.expiry-table tbody tr{background:#fff!important}.expiry-table th{color:#000!important}}
+
+.expiry-table .expiry-consumed { text-align:center; white-space:nowrap; }
+.expiry-consumed input { accent-color:#087358; cursor:pointer; }
+
+@media screen {
+  .expiry-print-only { display:none; }
+}
+
+@media print {
+  .expiry-page, .expiry-page * { visibility:visible !important; }
+  .expiry-screen-only { display:none !important; }
+  .expiry-table tbody { counter-reset:expiry-report-row; }
+  .expiry-table tr:not(.expiry-screen-only) .expiry-row-number::before {
+    counter-increment:expiry-report-row;
+    content:counter(expiry-report-row);
+  }
+}

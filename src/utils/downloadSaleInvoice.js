@@ -1,16 +1,45 @@
-export async function downloadSaleInvoice(documentNode, filename) {
-  const rowsPerPage = 30;
-  const rowCount = documentNode.querySelectorAll("tbody tr").length;
-  const pageCount = Math.max(1, Math.ceil(rowCount / rowsPerPage));
-  await downloadDocumentPdf(pageCount, index => {
-    const page = documentNode.cloneNode(true);
-    page.classList.add("sales-invoice-pdf-page");
-    [...page.querySelectorAll("tbody tr")].forEach((row, position) => {
-      if (Math.floor(position / rowsPerPage) !== index) row.remove();
+const letterWidth = 816;
+const letterHeight = 1056;
+
+export async function downloadSaleInvoice(invoice, filename) {
+  const template = invoice.cloneNode(true);
+  template.classList.add("sales-invoice-pdf-page");
+  const measure = document.createElement("div");
+  measure.style.cssText = `position:fixed;inset:0 auto auto 0;width:${letterWidth}px;visibility:hidden;pointer-events:none`;
+  measure.append(template);
+
+  const pages = [];
+  const rows = [...template.querySelectorAll("tbody tr")];
+  document.body.append(measure);
+  try {
+    await document.fonts.ready;
+    const bodyHeight = template.querySelector("tbody").getBoundingClientRect().height;
+    const rowBudget = letterHeight - 4 - (template.getBoundingClientRect().height - bodyHeight);
+    let start = 0;
+    let height = 0;
+    rows.forEach((row, index) => {
+      const rowHeight = row.getBoundingClientRect().height;
+      if (index > start && height + rowHeight > rowBudget) {
+        pages.push([start, index]);
+        start = index;
+        height = 0;
+      }
+      height += rowHeight;
     });
-    if (index < pageCount - 1) {
-      page.querySelector(".sales-invoice-summary")?.remove();
-      page.querySelector("footer")?.remove();
+    pages.push([start, rows.length]);
+  } finally {
+    measure.remove();
+  }
+
+  await downloadDocumentPdf(pages.length, (index) => {
+    const page = template.cloneNode(true);
+    const [start, end] = pages[index];
+    [...page.querySelectorAll("tbody tr")].forEach((row, position) => {
+      if (position < start || position >= end) row.remove();
+    });
+    if (index < pages.length - 1) {
+      page.querySelector(".sales-invoice-summary").remove();
+      page.querySelector("footer").remove();
     }
     return page;
   }, filename, { sharp: true });
@@ -20,7 +49,7 @@ export async function downloadDocumentPdf(pageCount, buildPage, filename, { shar
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
   const stage = document.createElement("div");
   stage.dataset.salePdfStage = "true";
-  stage.style.cssText = "position:fixed;left:0;top:0;width:816px;background:white;z-index:-1;pointer-events:none";
+  stage.style.cssText = `position:fixed;left:0;top:0;width:${letterWidth}px;background:white;z-index:-1;pointer-events:none`;
   const pdf = new jsPDF({ unit: "mm", format: "letter", orientation: "portrait", compress: true });
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
@@ -31,9 +60,10 @@ export async function downloadDocumentPdf(pageCount, buildPage, filename, { shar
       const page = buildPage(index);
       stage.replaceChildren(page);
       const canvas = await html2canvas(page, {
-        width: 816, height: Math.ceil(page.getBoundingClientRect().height),
-        windowWidth: Math.max(window.innerWidth, 816), scrollX: 0, scrollY: 0,
-        foreignObjectRendering: true, scale: 1, backgroundColor: "#fff", logging: false,
+        width: letterWidth, height: Math.ceil(page.getBoundingClientRect().height),
+        windowWidth: Math.max(window.innerWidth, letterWidth), scrollX: 0, scrollY: 0,
+        foreignObjectRendering: false, scale: sharp ? 4 : 1,
+        backgroundColor: "#fff", logging: false,
         onclone(clone) {
           const capture = clone.querySelector("[data-sale-pdf-stage]");
           for (const child of clone.body.children) {

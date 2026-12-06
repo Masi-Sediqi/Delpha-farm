@@ -36,6 +36,7 @@
   padding-inline: 12.7mm;
   border: 0;
 }
+.sales-invoice-pdf-page, .sales-invoice-pdf-page * { letter-spacing: 0; }
 @page sales-invoice { size: letter portrait; margin: 0; }
 @media print {
   .sales-invoice-sheet > :not(.sales-invoice-print-only) { display: none !important; }

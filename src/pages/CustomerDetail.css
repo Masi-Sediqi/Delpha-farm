@@ -123,6 +123,7 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
 }
 .customer-ledger-document-tools button:disabled { opacity: .55; cursor: wait; }
 .customer-ledger-pdf-page { padding-inline: 12.7mm; }
+.customer-ledger-pdf-page, .customer-ledger-pdf-page * { letter-spacing: 0; }
 .customer-ledger-pdf-page .customer-ledger-document-table { overflow: visible; }
 .customer-ledger-pdf-page .customer-ledger-document-table table {
   width: 100%;
@@ -139,14 +140,19 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
   border-inline-color: #999;
   border-bottom-color: #999;
 }
-.customer-ledger-pdf-page .customer-ledger-document-table th { font-weight: 750; border-bottom-color: #252525; }
+.customer-ledger-pdf-page .customer-ledger-document-table th {
+  font-weight: 750;
+  border-bottom-color: #252525;
+  line-height: 1.45;
+}
 .customer-ledger-pdf-page th:nth-child(1) { width: 5%; }
-.customer-ledger-pdf-page th:is(:nth-child(2), :nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8)) { width: 11%; }
-.customer-ledger-pdf-page th:nth-child(4) { width: 13%; }
+.customer-ledger-pdf-page th:is(:nth-child(2), :nth-child(3), :nth-child(6), :nth-child(7)) { width: 11%; }
+.customer-ledger-pdf-page th:is(:nth-child(4), :nth-child(8)) { width: 13%; }
 .customer-ledger-pdf-page .customer-ledger-document-meta > span,
 .customer-ledger-pdf-page .customer-ledger-document-total > strong { white-space: nowrap; }
 .customer-ledger-pdf-page .customer-ledger-document-meta > div,
 .customer-ledger-pdf-page .customer-ledger-document-total > span { min-width: 0; overflow-wrap: anywhere; }
+.customer-ledger-pdf-page .customer-ledger-document-total { align-items: start; line-height: 1.5; }
 .customer-ledger-pdf-page .customer-ledger-action-column { display: none; }
 @page customer-ledger { size: letter portrait; margin: 10mm 12.7mm; }
 @media print {

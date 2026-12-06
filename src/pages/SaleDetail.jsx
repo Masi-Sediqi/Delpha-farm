@@ -4,6 +4,7 @@ import { ArrowLeft, Download, FileText, Printer, X } from "lucide-react";
 import { useJsonCollection } from "../hooks/useJsonCollection";
 import { afghanToGregorian, formatAfghanDate } from "../utils/afghanDate";
 import { accountCurrency, partyAccountRows } from "../utils/partyAccounts";
+import { printSaleInvoice } from "../utils/printSaleInvoice";
 import { downloadSaleInvoice } from "../utils/downloadSaleInvoice";
 import { notify } from "../utils/notify";
 import SalesInvoiceReport from "./SalesInvoiceReport";
@@ -36,6 +37,9 @@ const translations = {
     due: "Due",
     notes: "Notes",
     print: "Print",
+    pdf: "Save as PDF",
+    pdfError: "Could not create the invoice PDF.",
+    printError: "Could not open the invoice print dialog.",
     close: "Close",
     missing: "Sale record not found.",
     powered: "Powered by",
@@ -63,6 +67,9 @@ const translations = {
     due: "باقی‌مانده",
     notes: "ملاحظات",
     print: "چاپ",
+    pdf: "ذخیره PDF",
+    pdfError: "فایل PDF بل ساخته نشد.",
+    printError: "پنجره چاپ بل باز نشد.",
     close: "بستن",
     missing: "ریکارد فروش پیدا نشد.",
     powered: "ساخته شده توسط",
@@ -90,6 +97,9 @@ const translations = {
     due: "پاتې",
     notes: "یادښتونه",
     print: "چاپ",
+    pdf: "PDF خوندي کول",
+    pdfError: "د بل PDF جوړ نه شو.",
+    printError: "د بل د چاپ کړکۍ خلاصه نه شوه.",
     close: "بندول",
     missing: "د خرڅلاو ریکارډ ونه موندل شو.",
     powered: "جوړ شوی د",
@@ -127,7 +137,21 @@ export default function SaleDetail({ canPrint = false }) {
     };
   }, []);
 
-  const downloadPdf = async () => {
+  const openInvoicePrint = async () => {
+    const invoice = invoiceRef.current?.querySelector(".sales-invoice-document");
+    if (!invoice || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      await printSaleInvoice(invoice, `invoice-${sale.systemBillNumber || sale.invoiceNumber || sale.id}`);
+    } catch (error) {
+      console.error("Invoice print failed", error);
+      notify(t.printError, "error");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const saveInvoicePdf = async () => {
     const invoice = invoiceRef.current?.querySelector(".sales-invoice-document");
     if (!invoice || pdfBusy) return;
     setPdfBusy(true);
@@ -135,12 +159,11 @@ export default function SaleDetail({ canPrint = false }) {
       await downloadSaleInvoice(invoice, `invoice-${sale.systemBillNumber || sale.invoiceNumber || sale.id}.pdf`);
     } catch (error) {
       console.error("Invoice PDF export failed", error);
-      notify("فایل PDF ساخته نشد. دوباره تلاش کنید.", "error");
+      notify(t.pdfError, "error");
     } finally {
       setPdfBusy(false);
     }
   };
-
 
   if (!sale) {
     return (
@@ -209,8 +232,8 @@ export default function SaleDetail({ canPrint = false }) {
                 <option value="batch">بچ نمبر</option>
               </select>
             </label>
-            <button type="button" className="sale-detail-tool" disabled={pdfBusy} onClick={downloadPdf}><Download size={16} />{pdfBusy ? "PDF…" : "PDF"}</button>
-            <button type="button" className="sale-detail-tool primary" disabled={pdfBusy} onClick={() => window.print()}><Printer size={16} />{t.print}</button>
+            <button type="button" className="sale-detail-tool" disabled={pdfBusy} onClick={saveInvoicePdf}><Download size={16} />{t.pdf}</button>
+            <button type="button" className="sale-detail-tool primary" disabled={pdfBusy} onClick={openInvoicePrint}><Printer size={16} />{t.print}</button>
           </>}
           <button type="button" className="sale-detail-tool icon" onClick={() => navigate("/sales-register")} aria-label={t.close}><X size={18} /></button>
         </div>

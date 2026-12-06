@@ -2242,7 +2242,7 @@ body.dark-mode .purchase-supplier-info-panel{
 
 .purchase-entry-page .purchase-batch-field,
 .purchase-entry-page .purchase-batch-field input { min-width: 0; width: 100%; box-sizing: border-box; }
-.purchase-carton-entry .purchase-item-date-field .shamsi-date-trigger {
+.purchase-carton-entry .purchase-item-date-field input[type="date"] {
   height: 36px;
   min-height: 36px;
   padding-inline: 7px;

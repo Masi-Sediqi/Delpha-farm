@@ -27,6 +27,7 @@ import { afghanToGregorian, formatAfghanDate, formatDateTime } from "../utils/af
 import { notify } from "../utils/notify";
 import { downloadDocumentPdf } from "../utils/downloadSaleInvoice";
 import "./CustomerDetail.css";
+import customerLedgerStyles from "./CustomerDetail.css?raw";
 
 const languageKey = "afghan-power-language";
 const rtlLanguages = new Set(["fa", "ps"]);
@@ -708,6 +709,33 @@ export default function CustomerDetail() {
     </div>
   ) : null;
 
+  const printLedger = async () => {
+    const ledgerDocument = ledgerDocumentRef.current;
+    if (!ledgerDocument) return;
+    const frame = document.createElement("iframe");
+    frame.title = t.tabLedger;
+    frame.style.cssText = "position:fixed;width:0;height:0;border:0;pointer-events:none";
+    document.body.append(frame);
+    try {
+      const printWindow = frame.contentWindow;
+      const printDocument = frame.contentDocument;
+      printDocument.title = `customer-ledger-${customerId}`;
+      printDocument.documentElement.lang = language;
+      const style = printDocument.createElement("style");
+      style.textContent = customerLedgerStyles;
+      printDocument.head.append(style);
+      printDocument.body.append(printDocument.importNode(ledgerDocument, true));
+      await printDocument.fonts.ready;
+      printWindow.addEventListener("afterprint", () => frame.remove(), { once: true });
+      printWindow.focus();
+      printWindow.print();
+    } catch (error) {
+      frame.remove();
+      console.error("Customer ledger print failed", error);
+      notify(language === "fa" ? "چاپ لیجر انجام نشد." : "Could not print the ledger.", "error");
+    }
+  };
+
   const downloadLedger = async () => {
     const ledgerDocument = ledgerDocumentRef.current;
     if (!ledgerDocument || ledgerPdfBusy) return;
@@ -819,7 +847,7 @@ export default function CustomerDetail() {
 
           {activeTab === "ledger" && <>
             <div className="customer-ledger-document-tools">
-              <button type="button" onClick={() => window.print()} disabled={ledgerPdfBusy}><Printer size={16}/>{language === "en" ? "Print" : "چاپ"}</button>
+              <button type="button" onClick={printLedger} disabled={ledgerPdfBusy}><Printer size={16}/>{language === "en" ? "Print" : "چاپ"}</button>
               <button type="button" onClick={downloadLedger} disabled={ledgerPdfBusy}><Download size={16}/>{ledgerPdfBusy ? "PDF…" : "PDF"}</button>
             </div>
             <div className="customer-ledger-document" ref={ledgerDocumentRef} dir={direction}>
@@ -843,7 +871,7 @@ export default function CustomerDetail() {
                 return <section key={currency} className="customer-ledger-document-currency" aria-label={currency}>
                   <div className="customer-detail-ledger-wrap customer-ledger-document-table">
                     <table>
-                      <thead><tr>{headers.map(label => <th key={label} scope="col">{label}</th>)}<th scope="col">{t.reference}</th><th scope="col">{t.description}</th><th scope="col">{t.debit}</th><th scope="col">{t.credit}</th><th scope="col">{t.balance} (<bdi>{currency}</bdi>)</th>{hasActions && <th className="customer-ledger-action-column" scope="col">{t.actions}</th>}</tr></thead>
+                      <thead><tr>{headers.map(label => <th key={label} scope="col">{label}</th>)}<th scope="col">{t.reference}</th><th scope="col">{t.description}</th><th scope="col">{t.debit}</th><th scope="col">{t.credit}</th><th scope="col">{t.balance} <bdi dir="ltr">({currency})</bdi></th>{hasActions && <th className="customer-ledger-action-column" scope="col">{t.actions}</th>}</tr></thead>
                       <tbody>
                         {entries.length ? entries.map((entry, index) => {
                           const gregorian = entry.order ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kabul", year: "numeric", month: "2-digit", day: "2-digit" }).format(entry.order) : "";

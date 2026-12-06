@@ -1,0 +1,6 @@
+.expiry-report { background:#fff; color:#111; font:11px Tahoma, Arial, sans-serif; }
+.expiry-report h2 { font-size:19px; color:#111; }
+.expiry-report table { width:100%; border-collapse:collapse; direction:inherit; }
+.expiry-report th, .expiry-report td { border:1px solid #bdcfc9; padding:7px 5px; text-align:start; color:#111; }
+.expiry-report th { background:#e1f0e9; font-weight:bold; }
+.expiry-report tr { break-inside:avoid; }

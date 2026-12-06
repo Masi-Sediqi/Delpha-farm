@@ -78,7 +78,7 @@ const text = {
     unitPrice: "Purchase price / piece",
     salePrice: "Sale price / piece",
     addMedicine: "Add",
-    itemPurchaseDate: "Manufacturing date",
+    itemPurchaseDate: "Manufacturing date (Gregorian)",
     expiryDate: "Expiry date (Gregorian)",
     total: "Total",
     stock: "Current stock",
@@ -145,7 +145,7 @@ const text = {
     unitPrice: "قیمت خرید فی دانه",
     salePrice: "قیمت فروش فی دانه",
     addMedicine: "اضافه",
-    itemPurchaseDate: "تاریخ تولید",
+    itemPurchaseDate: "تاریخ تولید (میلادی)",
     expiryDate: "تاریخ انقضا (میلادی)",
     total: "جمله",
     stock: "موجودی فعلی",
@@ -212,7 +212,7 @@ const text = {
     unitPrice: "د هرې دانې د پېرود بیه",
     salePrice: "د هرې دانې د پلور بیه",
     addMedicine: "اضافه",
-    itemPurchaseDate: "د تولید نېټه",
+    itemPurchaseDate: "د تولید نېټه (میلادي)",
     expiryDate: "د ختمېدو نېټه (میلادي)",
     total: "ټول",
     stock: "اوسنی موجودي",
@@ -1076,9 +1076,11 @@ function PurchaseNew() {
                     </label>
                     <div className="purchase-item-date-field">
                       <label htmlFor={`purchase-date-${row.lineId}`}><span>{t.itemPurchaseDate}</span></label>
-                      <ShamsiDateInput
+                      <input
                         id={`purchase-date-${row.lineId}`}
-                        value={row.purchaseDate || purchaseDate}
+                        type="date"
+                        lang="en"
+                        value={(row.purchaseDate || purchaseDate).slice(0, 10)}
                         onChange={(e) => updateItemField(row.lineId, { purchaseDate: e.target.value })}
                       />
                     </div>

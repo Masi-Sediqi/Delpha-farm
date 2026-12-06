@@ -6,6 +6,8 @@ import { useJsonCollection } from "../hooks/useJsonCollection";
 import { getProductBatchBalances, stockNumber } from "../utils/stock";
 import { countryNameById } from "../utils/productMasterData";
 import "./InventoryExpiry.css";
+import "./InventoryExpiryReport.css";
+import reportStyles from "./InventoryExpiryReport.css?raw";
 
 const labels = {
   fa: { pdf: "PDF", excel: "دانلود Excel", exportError: "ساخت فایل موفق نشد.", title: "تاریخ انقضا", back: "برگشت به موجودی", search: "جستجوی نام دوا، کمپنی یا نمبر بچ...", all: "همه", inStock: "موجود", consumed: "مصرف شده", range: "مدت انقضا", months: "ماه", report: "چاپ گزارش", medicine: "نام جنس دری", english: "نام جنس انگلیسی", manufacturer: "کمپنی", madeIn: "ساخت", batch: "نمبر بچ", purchase: "تاریخ خرید", expiry: "تاریخ انقضا", days: "روز باقی‌مانده", remainingMonths: "ماه باقی‌مانده", qty: "مقدار باقی‌مانده", status: "وضعیت", expired: "تاریخ گذشته", missing: "بدون تاریخ", soon: "نزدیک انقضا", healthy: "معتبر", none: "هیچ بچ مطابق جستجو پیدا نشد.", total: "تعداد ریکارد" },
@@ -14,6 +16,19 @@ const labels = {
 };
 
 const midnightUtc = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+const consumedStorageKey = "inventory-expiry-consumed-batches";
+const consumedCheckboxLabel = { fa: "مصرف شد", en: "Consumed", ps: "مصرف شو" };
+const consumedSaveError = { fa: "تیک مصرف شد ذخیره نشد.", en: "Could not save the consumed checkbox.", ps: "د مصرف نښه خوندي نه شوه." };
+
+function readConsumedBatches() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(consumedStorageKey) || "[]");
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
+}
+
 function parseDate(text) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(text || ""))) return null;
   const [year, month, day] = text.split("-").map(Number);
@@ -49,6 +64,22 @@ export default function InventoryExpiry() {
   const [months, setMonths] = useState("all");
   const [query, setQuery] = useState("");
   const [exporting, setExporting] = useState("");
+  const [consumedBatches, setConsumedBatches] = useState(readConsumedBatches);
+  const consumedLabel = consumedCheckboxLabel[language] || consumedCheckboxLabel.fa;
+
+  const toggleConsumed = (key, checked) => {
+    const next = new Set(consumedBatches);
+    if (checked) next.add(key);
+    else next.delete(key);
+    try {
+      localStorage.setItem(consumedStorageKey, JSON.stringify([...next]));
+    } catch (error) {
+      console.error("Saving consumed batches", error);
+      window.alert(consumedSaveError[language] || consumedSaveError.fa);
+      return;
+    }
+    setConsumedBatches(next);
+  };
 
   const rows = useMemo(() => {
     const purchases = new Map();
@@ -67,6 +98,7 @@ export default function InventoryExpiry() {
         const available = stockNumber(batch.available);
         const status = days === null ? "missing" : days < 0 ? "expired" : days <= 90 ? "soon" : "healthy";
         return {
+          key: JSON.stringify([String(product.id), batch.batchNo.toLowerCase()]),
           productId: product.id, productName: product.productName || product.name || "", englishName: product.productNameEn || "", company,
           country: countryNameById(countries, product.countryId, language, product.madeIn || "") || "",
           batchNo: batch.batchNo, expiryDate: batch.expiryDate || "", purchaseDate: purchases.get(`${product.id}::${String(batch.batchNo || "UNBATCHED").toLowerCase()}`) || "",
@@ -89,7 +121,8 @@ export default function InventoryExpiry() {
   }).sort((a, b) => (a.expiryDate || "9999").localeCompare(b.expiryDate || "9999") || a.productName.localeCompare(b.productName)), [rows, filter, months, query]);
 
   const columns = [t.medicine, t.manufacturer, t.madeIn, t.batch, t.purchase, t.expiry, t.days, t.remainingMonths, t.qty, t.status];
-  const exportRows = () => visibleRows.map((row) => [
+  const reportRows = visibleRows.filter((row) => !consumedBatches.has(row.key));
+  const exportRows = () => reportRows.map((row) => [
     row.productName, row.company, row.country, row.batchNo,
     formatAfghanDate(row.purchaseDate), formatExpiryDate(row.expiryDate), row.days ?? "", row.days === null ? "" : +(row.days / 30.44).toFixed(1),
     row.available, t[row.status],
@@ -119,47 +152,105 @@ export default function InventoryExpiry() {
     } catch (error) { console.error("Expiry Excel export", error); window.alert(t.exportError); }
     finally { setExporting(""); }
   };
+  const createReport = (doc) => {
+    const report = doc.createElement("section");
+    report.className = "expiry-report";
+    report.dir = language === "en" ? "ltr" : "rtl";
+    const heading = doc.createElement("h2");
+    heading.textContent = t.title;
+    const count = doc.createElement("p");
+    count.textContent = `${t.total}: ${reportRows.length.toLocaleString("en-US")}`;
+
+    const table = doc.createElement("table");
+    const header = table.createTHead().insertRow();
+    columns.forEach((name) => {
+      const cell = doc.createElement("th");
+      cell.scope = "col";
+      cell.textContent = name;
+      header.append(cell);
+    });
+    const body = table.createTBody();
+    exportRows().forEach((values) => {
+      const row = body.insertRow();
+      values.forEach((value, index) => {
+        const cell = row.insertCell();
+        cell.textContent = String(value ?? "");
+        if (index === 5) {
+          cell.dir = "ltr";
+          cell.style.direction = "ltr";
+          cell.style.unicodeBidi = "isolate";
+        }
+      });
+    });
+    if (!reportRows.length) {
+      const cell = body.insertRow().insertCell();
+      cell.colSpan = columns.length;
+      cell.textContent = t.none;
+    }
+    report.append(heading, count, table);
+    return report;
+  };
+
+  const printReport = async () => {
+    const frame = document.createElement("iframe");
+    frame.title = t.title;
+    frame.style.cssText = "position:fixed;width:0;height:0;border:0;pointer-events:none";
+    document.body.append(frame);
+    try {
+      const printWindow = frame.contentWindow;
+      const printDocument = frame.contentDocument;
+      printDocument.title = t.title;
+      printDocument.documentElement.lang = language;
+      const styles = printDocument.createElement("style");
+      styles.textContent = `${reportStyles}
+        @page { size:A4 landscape; margin:8mm; }
+        body { margin:0; }
+      `;
+      printDocument.head.append(styles);
+      printDocument.body.append(createReport(printDocument));
+      await printDocument.fonts.ready;
+      printWindow.addEventListener("afterprint", () => frame.remove(), { once: true });
+      printWindow.focus();
+      printWindow.print();
+    } catch (error) {
+      frame.remove();
+      console.error("Expiry print report", error);
+      window.alert(t.exportError);
+    }
+  };
+
   const exportPdf = async () => {
     if (exporting) return;
     setExporting("pdf");
-    const host = document.createElement("div");
     try {
-      host.className = "expiry-export-pdf";
-      host.dir = language === "en" ? "ltr" : "rtl";
-      const heading = document.createElement("h2"); heading.textContent = t.title; host.append(heading);
-      const table = document.createElement("table");
-      const header = document.createElement("tr");
-      columns.forEach((name) => { const th = document.createElement("th"); th.textContent = name; header.append(th); });
-      const thead = document.createElement("thead"); thead.append(header); table.append(thead);
-      const tbody = document.createElement("tbody");
-      exportRows().forEach((values) => {
-        const tr = document.createElement("tr");
-        values.forEach((value, index) => { const td = document.createElement("td"); td.textContent = String(value ?? ""); if (index === 5) { td.dir = "ltr"; td.style.direction = "ltr"; td.style.unicodeBidi = "isolate"; } tr.append(td); });
-        tbody.append(tr);
-      });
-      table.append(tbody); host.append(table); document.body.append(host);
       const { default: html2pdf } = await import("html2pdf.js");
-      await html2pdf().set({ margin: 8, filename: "delpha-expiry-report.pdf", image: { type: "jpeg", quality: 0.96 }, html2canvas: { scale: 1.6, backgroundColor: "#ffffff" }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }, pagebreak: { mode: ["css", "legacy"] } }).from(host).save();
+      // html2pdf mounts a clone of this report in its own capture container.
+      await html2pdf().set({ margin: 8, filename: "delpha-expiry-report.pdf", image: { type: "jpeg", quality: 0.96 }, html2canvas: { scale: 1.6, backgroundColor: "#ffffff" }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }, pagebreak: { mode: ["css", "legacy"] } }).from(createReport(document)).save();
     } catch (error) { console.error("Expiry PDF export", error); window.alert(t.exportError); }
-    finally { host.remove(); setExporting(""); }
+    finally { setExporting(""); }
   };
 
   return <main className="expiry-page" dir={language === "en" ? "ltr" : "rtl"}>
     <header className="expiry-heading">
       <div><h1><CalendarDays size={25} /> {t.title}</h1><button type="button" className="expiry-back" onClick={() => navigate("/inventory")}><ArrowRight size={16}/>{t.back}</button></div>
-      <div className="expiry-actions"><button type="button" className="expiry-print" onClick={() => window.print()}><Printer size={17}/>{t.report}</button><button type="button" className="expiry-export" disabled={!!exporting} onClick={exportPdf}><FileDown size={17}/>{t.pdf}</button><button type="button" className="expiry-export" disabled={!!exporting} onClick={exportExcel}><FileSpreadsheet size={17}/>{t.excel}</button></div>
+      <div className="expiry-actions"><button type="button" className="expiry-print" onClick={printReport}><Printer size={17}/>{t.report}</button><button type="button" className="expiry-export" disabled={!!exporting} onClick={exportPdf}><FileDown size={17}/>{t.pdf}</button><button type="button" className="expiry-export" disabled={!!exporting} onClick={exportExcel}><FileSpreadsheet size={17}/>{t.excel}</button></div>
     </header>
     <div className="expiry-filters">
       <div className="expiry-search"><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.search}/></div>
       <div className="expiry-filter-group">{[["inStock", t.inStock], ["consumed", t.consumed], ["all", t.all]].map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div>
       <label>{t.range} <select value={months} onChange={(event) => setMonths(event.target.value)}><option value="all">{t.all}</option>{[3, 6, 9, 12, 15, 18, 21, 24].map((n) => <option key={n} value={n}>{n} {t.months}</option>)}</select></label>
     </div>
-    <div className="expiry-count"><FileText size={16}/> {t.total}: <strong>{visibleRows.length.toLocaleString("en-US")}</strong></div>
-    <div className="expiry-table-scroll"><table className="expiry-table"><thead><tr><th>#</th><th>{t.medicine}</th><th>{t.manufacturer}</th><th>{t.madeIn}</th><th>{t.batch}</th><th>{t.purchase}</th><th>{t.expiry}</th><th>{t.days}</th><th>{t.remainingMonths}</th><th>{t.qty}</th><th>{t.status}</th></tr></thead><tbody>
-      {visibleRows.map((row, index) => <tr key={`${row.productId}-${row.batchNo}-${index}`} onClick={() => navigate(`/product-detail/${row.productId}`)}>
-        <td>{index + 1}</td><td className="expiry-medicine">{row.productName}</td><td>{row.company || "—"}</td><td>{row.country || "—"}</td><td>{row.batchNo}</td><td>{formatAfghanDate(row.purchaseDate || "—")}</td><td dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }}>{formatExpiryDate(row.expiryDate) || "—"}</td><td>{row.days ?? "—"}</td><td>{row.days === null ? "—" : (row.days / 30.44).toFixed(1)}</td><td>{row.available.toLocaleString("en-US")}</td><td><span className={`expiry-status ${row.status}`}>{t[row.status]}</span></td>
+    <div className="expiry-count"><FileText size={16}/> {t.total}: <strong className="expiry-screen-only">{visibleRows.length.toLocaleString("en-US")}</strong><strong className="expiry-print-only">{reportRows.length.toLocaleString("en-US")}</strong></div>
+    <div className="expiry-table-scroll"><table className="expiry-table"><thead><tr><th>#</th><th className="expiry-consumed expiry-screen-only" scope="col">{consumedLabel}</th><th>{t.medicine}</th><th>{t.manufacturer}</th><th>{t.madeIn}</th><th>{t.batch}</th><th>{t.purchase}</th><th>{t.expiry}</th><th>{t.days}</th><th>{t.remainingMonths}</th><th>{t.qty}</th><th>{t.status}</th></tr></thead><tbody>
+      {visibleRows.map((row, index) => <tr key={row.key} className={consumedBatches.has(row.key) ? "expiry-screen-only" : undefined} onClick={() => navigate(`/product-detail/${row.productId}`)}>
+        <td className="expiry-row-number"><span className="expiry-screen-only">{index + 1}</span></td>
+        <td className="expiry-consumed expiry-screen-only" onClick={(event) => event.stopPropagation()}>
+          <input type="checkbox" aria-label={`${consumedLabel} — ${row.productName} (${row.batchNo})`} checked={consumedBatches.has(row.key)} onChange={(event) => toggleConsumed(row.key, event.target.checked)} />
+        </td>
+        <td className="expiry-medicine">{row.productName}</td><td>{row.company || "—"}</td><td>{row.country || "—"}</td><td>{row.batchNo}</td><td>{formatAfghanDate(row.purchaseDate || "—")}</td><td dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }}>{formatExpiryDate(row.expiryDate) || "—"}</td><td>{row.days ?? "—"}</td><td>{row.days === null ? "—" : (row.days / 30.44).toFixed(1)}</td><td>{row.available.toLocaleString("en-US")}</td><td><span className={`expiry-status ${row.status}`}>{t[row.status]}</span></td>
       </tr>)}
-      {!visibleRows.length && <tr><td className="expiry-no-results" colSpan={11}>{t.none}</td></tr>}
+      {!visibleRows.length && <tr className="expiry-screen-only"><td className="expiry-no-results" colSpan={12}>{t.none}</td></tr>}
+      {!reportRows.length && <tr className="expiry-print-only"><td className="expiry-no-results" colSpan={11}>{t.none}</td></tr>}
     </tbody></table></div>
   </main>;
 }
