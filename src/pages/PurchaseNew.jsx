@@ -480,6 +480,7 @@ function PurchaseNew() {
         manufacturerName: row.manufacturerName || row.companyName || product?.manufacturerName || product?.companyName || "",
         batchNo: row.batchNo || row.batch || "",
         purchaseDate: row.purchaseDate || "",
+        productionDate: row.productionDate ?? row.manufacturingDate ?? (row.purchaseDate !== purchase.purchaseDate ? row.purchaseDate : "") ?? "",
         expiryDate: row.expiryDate || row.expiry || "",
       };
     }).filter((row) => row.productId);
@@ -564,6 +565,7 @@ function PurchaseNew() {
       manufacturerName: manufacturers.find((item) => String(item.id) === String(manufacturerIdForProduct(product)))?.name || product.manufacturerName || product.companyName || "",
       batchNo: "",
       purchaseDate: "",
+      productionDate: "",
       expiryDate: "",
     }]);
     setQuery("");
@@ -818,7 +820,8 @@ function PurchaseNew() {
       manufacturerName: row.manufacturerName || "",
       batchNo: String(row.batchNo || "").trim(),
       expiryDate: row.expiryDate || "",
-      purchaseDate: row.purchaseDate || purchaseDate,
+      productionDate: row.productionDate || "",
+      purchaseDate: purchaseDate,
       movementDate: purchaseDate,
       createdAt: now,
       updatedAt: now,
@@ -1080,8 +1083,8 @@ function PurchaseNew() {
                         id={`purchase-date-${row.lineId}`}
                         type="date"
                         lang="en"
-                        value={(row.purchaseDate || purchaseDate).slice(0, 10)}
-                        onChange={(e) => updateItemField(row.lineId, { purchaseDate: e.target.value })}
+                        value={(row.productionDate || "").slice(0, 10)}
+                        onChange={(e) => updateItemField(row.lineId, { productionDate: e.target.value })}
                       />
                     </div>
                     <label className="purchase-expiry-field">

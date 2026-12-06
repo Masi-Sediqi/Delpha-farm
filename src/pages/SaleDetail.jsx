@@ -1,3 +1,4 @@
+import { resolveBatchDates } from "../utils/invoiceBatchDates.js";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Download, FileText, Printer, X } from "lucide-react";
@@ -112,6 +113,7 @@ export default function SaleDetail({ canPrint = false }) {
   const { saleId } = useParams();
   const navigate = useNavigate();
   const [sales] = useJsonCollection("salesRegister");
+  const [stockMovements] = useJsonCollection("stockMovements");
   const [settings] = useJsonCollection("settings");
   const [customers] = useJsonCollection("customerRegistry");
   const [returns] = useJsonCollection("saleReturns");
@@ -200,7 +202,7 @@ export default function SaleDetail({ canPrint = false }) {
     const unitPrice = numeric(item.salePrice);
     const discountAmount = numeric(item.discountAmount ?? item.discount);
     const totalPrice = numeric(item.lineTotal ?? (sale.items?.length ? quantity * unitPrice - discountAmount : sale.totalAmount));
-    const expiryDates = [...new Set((item.batchAllocations || []).map(batch => batch.expiryDate).filter(Boolean))];
+    const batchDates = resolveBatchDates(item, stockMovements, date);
     return {
       id: item.lineId || item.id || index, saleId: sale.id, invoiceNumber: sale.billNumber || sale.invoiceNumber || sale.systemBillNumber || "—",
       party: sale.customerName || "—", dateS: solar?.split("/").reverse().join("/"), dateM: date,
@@ -209,8 +211,7 @@ export default function SaleDetail({ canPrint = false }) {
       quantity, bonus: numeric(item.bonusQuantity), unitPrice, totalPrice, discountAmount,
       grossSale: totalPrice + discountAmount, discountPercent: numeric(item.discountPercent),
       saleBatchNumber: item.saleBatchNumber || item.batchNo,
-      productionDate: item.productionDate || item.manufacturingDate,
-      expiryDate: expiryDates.join(", ") || item.expiryDate,
+      ...batchDates,
     };
   });
 

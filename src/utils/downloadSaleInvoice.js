@@ -4,6 +4,8 @@ const letterHeight = 1056;
 export async function downloadSaleInvoice(invoice, filename) {
   const template = invoice.cloneNode(true);
   template.classList.add("sales-invoice-pdf-page");
+  template.style.setProperty("width", `${letterWidth}px`, "important");
+  template.style.setProperty("box-sizing", "border-box", "important");
   const measure = document.createElement("div");
   measure.style.cssText = `position:fixed;inset:0 auto auto 0;width:${letterWidth}px;visibility:hidden;pointer-events:none`;
   measure.append(template);

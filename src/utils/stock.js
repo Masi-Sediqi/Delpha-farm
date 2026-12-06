@@ -1,3 +1,4 @@
+import { movementProductionDate } from "./invoiceBatchDates.js";
 export const stockNumber = (value) => {
   const number = Number(value || 0);
   return Number.isFinite(number) ? number : 0;
@@ -69,11 +70,15 @@ export function getProductBatchBalances(movements, productId) {
     const current = batches.get(key) || {
       batchNo,
       expiryDate: movement.expiryDate || "",
+      productionDates: [],
       quantityIn: 0,
       quantityOut: 0,
       available: 0,
       lastMovementDate: "",
     };
+    if (stockNumber(movement.quantityIn) > 0 && ["purchase", "opening"].includes(movement.referenceType)) {
+      current.productionDates.push(movementProductionDate(movement));
+    }
     current.quantityIn += stockNumber(movement.quantityIn);
     current.quantityOut += stockNumber(movement.quantityOut);
     current.available = current.quantityIn - current.quantityOut;
@@ -104,7 +109,8 @@ export function allocateProductBatchesFEFO(movements, productId, quantity, exclu
     const available = Math.max(stockNumber(batch.available), 0);
     if (!available || remaining <= 0) continue;
     const used = Math.min(available, remaining);
-    allocations.push({ batchNo: batch.batchNo, expiryDate: batch.expiryDate || "", quantity: used });
+    const dates = [...new Set(batch.productionDates)];
+    allocations.push({ batchNo: batch.batchNo, expiryDate: batch.expiryDate || "", productionDate: dates.length === 1 ? dates[0] : "", quantity: used });
     remaining -= used;
   }
   return { allocations, unallocated: Math.max(remaining, 0) };

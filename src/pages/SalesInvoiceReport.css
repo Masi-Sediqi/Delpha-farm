@@ -47,3 +47,15 @@
   .sales-invoice-document table :is(th,td) { font-size: 8pt !important; }
   .sales-invoice-summary { break-inside: avoid; }
 }
+
+/* Keep every invoice column within the printable content width. */
+.sales-invoice-document table { min-width: 0 !important; max-width: 100% !important; width: 100% !important; box-sizing: border-box; }
+.sales-invoice-document table :is(th,td) { box-sizing: border-box; min-width: 0 !important; white-space: normal !important; overflow-wrap: anywhere; }
+.sales-invoice-document.sales-invoice-pdf-page { box-sizing: border-box; max-width: 100%; }
+
+/* Product name only: right-align in both invoice layouts and PDF clones. */
+.sales-invoice-document table :is(th,td):nth-child(2) {
+  direction: rtl;
+  text-align: right !important;
+  padding-right: 6px;
+}

@@ -26,7 +26,6 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
       const closingBalance = previousBalance != null && sale?.paidAmount != null
         ? Number((Number(previousBalance) + total - Number(sale.paidAmount)).toFixed(3))
         : sale?.remainingAmount;
-      const isCustomerCredit = previousBalance != null && closingBalance < 0;
       const cartons = lines.reduce((sum, line) => sum + line.cartons, 0);
       const currency = first.billCurrency === "AFN" ? "افغانی" : first.billCurrency;
       return <article className="sales-invoice-document" key={id} dir="rtl">
@@ -52,7 +51,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
           </dl>
         </div>
         <table>
-          <colgroup>{(showBatchNumbers ? [5,23,9,7,7,7,6,10,10,8,8] : [6,30,12,10,10,10,10,12]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
+          <colgroup>{(showBatchNumbers ? [4,20,9,8,7,7,7,10,10,9,9] : [5,27,11,10,9,10,10,18]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
           <thead><tr>{["شماره","نام جنس","کمپنی","تعداد کارتن","مقدار","فیات","تخفیف %","جمله " + currency,...(showBatchNumbers ? ["بچ نمبر","تاریخ تولید","تاریخ انقضا"] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
           <tbody>{lines.map((line, index) => <tr key={line.id}>
             <td>{index + 1}</td><td>{line.productNameDari}{line.productNameEnglish !== "-" && <><br/><bdi>{line.productNameEnglish}</bdi></>}</td>
@@ -70,7 +69,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
             <div><dt>مجموع خالص:</dt><dd>{amount(total)}</dd></div>
             {fullBill && previousBalance != null && <div><dt>باقی گذشته:</dt><dd>{amount(previousBalance)}</dd></div>}
             {fullBill && sale?.paidAmount != null && <div><dt>رسید نقدی:</dt><dd>{amount(sale.paidAmount)}</dd></div>}
-            {fullBill && closingBalance != null && <div><dt>صرف باقی{isCustomerCredit ? " (به نفع مشتری)" : ""}:</dt><dd className="sales-invoice-balance">{amount(isCustomerCredit ? Math.abs(closingBalance) : closingBalance)}</dd></div>}
+            {fullBill && closingBalance != null && <div><dt>صرف باقی:</dt><dd className="sales-invoice-balance">{amount(closingBalance)}</dd></div>}
           </dl>
         </div>
         <footer>{company.invoiceNote || ""}</footer>
