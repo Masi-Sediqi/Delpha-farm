@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight, CalendarDays, FileText, Search, Printer, FileDown, FileSpreadsheet } from "lucide-react";
 import { useJsonCollection } from "../hooks/useJsonCollection";
 import { getProductBatchBalances, stockNumber } from "../utils/stock";
+import { changeConsumption, consumptionRows } from "../utils/expiryConsumption";
 import { countryNameById } from "../utils/productMasterData";
 import "./InventoryExpiry.css";
 import "./InventoryExpiryReport.css";
@@ -18,7 +19,7 @@ const labels = {
 const midnightUtc = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
 const consumedStorageKey = "inventory-expiry-consumed-batches";
 const consumedCheckboxLabel = { fa: "مصرف شد", en: "Consumed", ps: "مصرف شو" };
-const consumedSaveError = { fa: "تیک مصرف شد ذخیره نشد.", en: "Could not save the consumed checkbox.", ps: "د مصرف نښه خوندي نه شوه." };
+
 
 function readConsumedBatches() {
   try {
@@ -54,7 +55,7 @@ function expiryThreshold(months) {
 export default function InventoryExpiry() {
   const navigate = useNavigate();
   const [products] = useJsonCollection("products");
-  const [movements] = useJsonCollection("stockMovements");
+  const [movements, setMovements, , movementsLoaded] = useJsonCollection("stockMovements");
   const [manufacturers] = useJsonCollection("manufacturers");
   const [manufacturerCompanies] = useJsonCollection("manufacturerCompanies");
   const [countries] = useJsonCollection("countries");
@@ -64,21 +65,20 @@ export default function InventoryExpiry() {
   const [months, setMonths] = useState("all");
   const [query, setQuery] = useState("");
   const [exporting, setExporting] = useState("");
-  const [consumedBatches, setConsumedBatches] = useState(readConsumedBatches);
+  const [saving, setSaving] = useState(false);
+  const [legacyMarks, setLegacyMarks] = useState(readConsumedBatches);
   const consumedLabel = consumedCheckboxLabel[language] || consumedCheckboxLabel.fa;
-
-  const toggleConsumed = (key, checked) => {
-    const next = new Set(consumedBatches);
-    if (checked) next.add(key);
-    else next.delete(key);
+  const toggleConsumed = async (row, checked) => {
+    if (saving || !movementsLoaded) return;
+    if (!window.confirm(checked ? "تمام مقدار باقی‌مانده این بچ از موجودی خارج شود؟" : "مقدار خارج‌شده این بچ دوباره به موجودی برگردد؟")) return;
+    setSaving(true);
     try {
-      localStorage.setItem(consumedStorageKey, JSON.stringify([...next]));
-    } catch (error) {
-      console.error("Saving consumed batches", error);
-      window.alert(consumedSaveError[language] || consumedSaveError.fa);
-      return;
-    }
-    setConsumedBatches(next);
+      const next = changeConsumption(movements, row.productId, row.batchNo, checked);
+      if (next !== movements && !(await setMovements(next, { expectedItems: movements, rebase: false }))) return;
+      const marks = new Set(legacyMarks); marks.delete(row.key);
+      setLegacyMarks(marks);
+      try { localStorage.setItem(consumedStorageKey, JSON.stringify([...marks])); } catch { /* server record is authoritative */ }
+    } finally { setSaving(false); }
   };
 
   const rows = useMemo(() => {
@@ -102,13 +102,14 @@ export default function InventoryExpiry() {
           productId: product.id, productName: product.productName || product.name || "", englishName: product.productNameEn || "", company,
           country: countryNameById(countries, product.countryId, language, product.madeIn || "") || "",
           batchNo: batch.batchNo, expiryDate: batch.expiryDate || "", purchaseDate: purchases.get(`${product.id}::${String(batch.batchNo || "UNBATCHED").toLowerCase()}`) || "",
-          available, days, status,
+          available, days, status, consumed: available <= 0 && consumptionRows(movements, product.id, batch.batchNo).length > 0,
         };
       });
     });
   }, [products, movements, manufacturers, manufacturerCompanies, countries, language]);
 
   const visibleRows = useMemo(() => rows.filter((row) => {
+    if (filter !== "consumed" && row.consumed) return false;
     if (filter === "inStock" && row.available <= 0) return false;
     if (filter === "consumed" && row.available > 0) return false;
     if (months !== "all") {
@@ -121,7 +122,7 @@ export default function InventoryExpiry() {
   }).sort((a, b) => (a.expiryDate || "9999").localeCompare(b.expiryDate || "9999") || a.productName.localeCompare(b.productName)), [rows, filter, months, query]);
 
   const columns = [t.medicine, t.manufacturer, t.madeIn, t.batch, t.purchase, t.expiry, t.days, t.remainingMonths, t.qty, t.status];
-  const reportRows = visibleRows.filter((row) => !consumedBatches.has(row.key));
+  const reportRows = visibleRows.filter((row) => !row.consumed);
   const exportRows = () => reportRows.map((row) => [
     row.productName, row.company, row.country, row.batchNo,
     formatAfghanDate(row.purchaseDate), formatExpiryDate(row.expiryDate), row.days ?? "", row.days === null ? "" : +(row.days / 30.44).toFixed(1),
@@ -240,12 +241,13 @@ export default function InventoryExpiry() {
       <div className="expiry-filter-group">{[["inStock", t.inStock], ["consumed", t.consumed], ["all", t.all]].map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}</div>
       <label>{t.range} <select value={months} onChange={(event) => setMonths(event.target.value)}><option value="all">{t.all}</option>{[3, 6, 9, 12, 15, 18, 21, 24].map((n) => <option key={n} value={n}>{n} {t.months}</option>)}</select></label>
     </div>
+    {rows.some(row => legacyMarks.has(row.key) && row.available > 0) && <p role="status">تیک‌های قدیمی فقط در مرورگر ذخیره شده بودند؛ برای ثبت خروج واقعی، دوباره بچ موردنظر را تیک بزنید.</p>}
     <div className="expiry-count"><FileText size={16}/> {t.total}: <strong className="expiry-screen-only">{visibleRows.length.toLocaleString("en-US")}</strong><strong className="expiry-print-only">{reportRows.length.toLocaleString("en-US")}</strong></div>
     <div className="expiry-table-scroll"><table className="expiry-table"><thead><tr><th>#</th><th className="expiry-consumed expiry-screen-only" scope="col">{consumedLabel}</th><th>{t.medicine}</th><th>{t.manufacturer}</th><th>{t.madeIn}</th><th>{t.batch}</th><th>{t.purchase}</th><th>{t.expiry}</th><th>{t.days}</th><th>{t.remainingMonths}</th><th>{t.qty}</th><th>{t.status}</th></tr></thead><tbody>
-      {visibleRows.map((row, index) => <tr key={row.key} className={consumedBatches.has(row.key) ? "expiry-screen-only" : undefined} onClick={() => navigate(`/product-detail/${row.productId}`)}>
+      {visibleRows.map((row, index) => <tr key={row.key} className={row.consumed ? "expiry-screen-only" : undefined} onClick={() => navigate(`/product-detail/${row.productId}`)}>
         <td className="expiry-row-number"><span className="expiry-screen-only">{index + 1}</span></td>
         <td className="expiry-consumed expiry-screen-only" onClick={(event) => event.stopPropagation()}>
-          <input type="checkbox" aria-label={`${consumedLabel} — ${row.productName} (${row.batchNo})`} checked={consumedBatches.has(row.key)} onChange={(event) => toggleConsumed(row.key, event.target.checked)} />
+          <input type="checkbox" aria-label={`${consumedLabel} — ${row.productName} (${row.batchNo})`} checked={row.consumed} disabled={saving || !movementsLoaded || (row.available <= 0 && !row.consumed)} onChange={(event) => toggleConsumed(row, event.target.checked)} />
         </td>
         <td className="expiry-medicine">{row.productName}</td><td>{row.company || "—"}</td><td>{row.country || "—"}</td><td>{row.batchNo}</td><td>{formatAfghanDate(row.purchaseDate || "—")}</td><td dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }}>{formatExpiryDate(row.expiryDate) || "—"}</td><td>{row.days ?? "—"}</td><td>{row.days === null ? "—" : (row.days / 30.44).toFixed(1)}</td><td>{row.available.toLocaleString("en-US")}</td><td><span className={`expiry-status ${row.status}`}>{t[row.status]}</span></td>
       </tr>)}

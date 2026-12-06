@@ -21,6 +21,12 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
       const gross = lines.reduce((sum, line) => sum + line.grossSale, 0);
       const discount = lines.reduce((sum, line) => sum + line.discountAmount, 0);
       const total = lines.reduce((sum, line) => sum + line.totalPrice, 0);
+      // The account balance is signed: positive means debt, negative means customer credit.
+      // Report batches without a historical balance keep their invoice-only balance.
+      const closingBalance = previousBalance != null && sale?.paidAmount != null
+        ? Number((Number(previousBalance) + total - Number(sale.paidAmount)).toFixed(3))
+        : sale?.remainingAmount;
+      const isCustomerCredit = previousBalance != null && closingBalance < 0;
       const cartons = lines.reduce((sum, line) => sum + line.cartons, 0);
       const currency = first.billCurrency === "AFN" ? "افغانی" : first.billCurrency;
       return <article className="sales-invoice-document" key={id} dir="rtl">
@@ -46,12 +52,12 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
           </dl>
         </div>
         <table>
-          <colgroup>{(showBatchNumbers ? [6,22,8,6,6,5,6,5,8,13,8,7] : [6,30,11,8,9,7,9,8,12]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
-          <thead><tr>{["شماره","نام جنس","کمپنی","تعداد کارتن","مقدار","بونس","فیات","تخفیف %","جمله " + currency,...(showBatchNumbers ? ["بچ نمبر","تاریخ تولید","تاریخ انقضا"] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
+          <colgroup>{(showBatchNumbers ? [5,23,9,7,7,7,6,10,10,8,8] : [6,30,12,10,10,10,10,12]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
+          <thead><tr>{["شماره","نام جنس","کمپنی","تعداد کارتن","مقدار","فیات","تخفیف %","جمله " + currency,...(showBatchNumbers ? ["بچ نمبر","تاریخ تولید","تاریخ انقضا"] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
           <tbody>{lines.map((line, index) => <tr key={line.id}>
             <td>{index + 1}</td><td>{line.productNameDari}{line.productNameEnglish !== "-" && <><br/><bdi>{line.productNameEnglish}</bdi></>}</td>
             <td>{line.company || "—"}</td><td>{line.cartons ? amount(line.cartons) : "—"}</td>
-            <td>{amount(line.quantity)}</td><td>{line.bonus ? amount(line.bonus) : "—"}</td>
+            <td>{amount(line.quantity)}</td>
             <td>{amount(line.unitPrice)}</td><td>{amount(line.discountPercent)}</td><td>{amount(line.totalPrice)}</td>
             {showBatchNumbers && <><td><bdi className="sales-invoice-batch-value">{line.saleBatchNumber || "—"}</bdi></td><td><bdi>{line.productionDate || "—"}</bdi></td><td><bdi>{line.expiryDate || "—"}</bdi></td></>}
           </tr>)}</tbody>
@@ -64,7 +70,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
             <div><dt>مجموع خالص:</dt><dd>{amount(total)}</dd></div>
             {fullBill && previousBalance != null && <div><dt>باقی گذشته:</dt><dd>{amount(previousBalance)}</dd></div>}
             {fullBill && sale?.paidAmount != null && <div><dt>رسید نقدی:</dt><dd>{amount(sale.paidAmount)}</dd></div>}
-            {fullBill && sale?.remainingAmount != null && <div><dt>صرف باقی:</dt><dd className="sales-invoice-balance">{amount(sale.remainingAmount)}</dd></div>}
+            {fullBill && closingBalance != null && <div><dt>صرف باقی{isCustomerCredit ? " (به نفع مشتری)" : ""}:</dt><dd className="sales-invoice-balance">{amount(isCustomerCredit ? Math.abs(closingBalance) : closingBalance)}</dd></div>}
           </dl>
         </div>
         <footer>{company.invoiceNote || ""}</footer>

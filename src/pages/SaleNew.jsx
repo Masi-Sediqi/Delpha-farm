@@ -1,3 +1,4 @@
+import { isConsumedProduct } from "../utils/expiryConsumption";
 import { exchangeRate } from "../utils/exchangeRates";
 import { useEntryNavigationLock } from "../hooks/useEntryNavigationLock";
 import PartySearchSelect from "../components/PartySearchSelect";
@@ -514,7 +515,7 @@ function SaleNew() {
     if (!searchFocused || !q) return [];
 
     const available = (Array.isArray(products) ? products : [])
-      .filter((product) => product && product.status !== "inactive" && product.active !== false);
+      .filter((product) => product && product.status !== "inactive" && product.active !== false && !isConsumedProduct(pieceStockMovements, product.id));
 
     const scored = available.map((product, originalIndex) => {
         const group = groupNameById(productGroups, product.groupId, product.group || "");
@@ -540,7 +541,7 @@ function SaleNew() {
       .sort((a, b) => a.originalIndex - b.originalIndex);
 
     return [...matching, ...fallback].slice(0, 20).map((row) => row.product);
-  }, [products, productGroups, query, searchFocused, items]);
+  }, [products, productGroups, query, searchFocused, items, pieceStockMovements]);
 
   useEffect(() => {
     setActiveResultIndex(0);

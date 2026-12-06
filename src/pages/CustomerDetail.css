@@ -84,7 +84,7 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
 }
 .customer-ledger-document-heading { text-align: center; font-size: 12px; line-height: 1.7; }
 .customer-ledger-document-heading h2 { font-size: 22px; margin: 0 0 4px; }
-.customer-ledger-document-heading h3 { background: #e8eedc; margin: 8px 0 0; font-size: 14px; }
+.customer-ledger-document-heading h3 { background: #dbeafe; margin: 8px 0 0; font-size: 14px; }
 .customer-ledger-document-meta { display: flex; justify-content: space-between; gap: 10px; align-items: end; padding: 9px 0; font-size: 12px; }
 .customer-ledger-document-currency + .customer-ledger-document-currency { margin-top: 18px; }
 .customer-ledger-document-table table {
@@ -97,7 +97,7 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
   font-size: 11px; letter-spacing: normal; text-transform: none;
 }
 .customer-ledger-document-table th { background: #fff; border-block: 1px solid #252525; }
-.customer-ledger-document-table tbody tr:nth-child(odd) { background: #f0f1ef; }
+.customer-ledger-document-table tbody tr:nth-child(odd) { background: #f0f9ff; }
 .customer-ledger-document-table .customer-ledger-document-description {
   text-align: start;
   min-width: 0;
@@ -111,7 +111,7 @@ body[data-theme="black-white"] .customer-detail-tabs button.active{background:#f
   .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:nth-child(4) { width: max(84px, 5.5%); }
   .customer-ledger-document:not(.customer-ledger-pdf-page) .customer-ledger-document-table th:nth-child(5) { width: 39%; }
 }
-.customer-ledger-document-total { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; background: #e8eedc; font-size: 12px; }
+.customer-ledger-document-total { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; background: #dbeafe; font-size: 12px; }
 
 .customer-ledger-document { box-sizing: border-box; width: 100%; padding-inline: clamp(10px, 1.2vw, 20px); }
 .customer-ledger-document-tools {

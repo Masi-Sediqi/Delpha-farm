@@ -20,7 +20,7 @@
 .sales-invoice-document dd { margin: 0; min-width: 74px; text-align: center; direction: ltr; }
 .sales-invoice-customer-name strong { display: inline; font: inherit; font-weight: 800; }
 .sales-invoice-document table { width: 100%; border-collapse: collapse; text-align: center; table-layout: fixed; border-block: 1px solid #222; white-space: normal; margin-top: 3px; }
-.sales-invoice-document table :is(th,td) { padding: 3px; color: #000; font: inherit; background: #fff; }
+.sales-invoice-document table :is(th,td) { padding: 3px; color: #000; font: inherit; background: #fff; text-align: center !important; vertical-align: middle !important; }
 .sales-invoice-document table th { border: 0; border-bottom: 1px solid #222; }
 .sales-invoice-document table td { border: 1px dotted #aaa; }
 .sales-invoice-batch-value { font-size: 9px; }

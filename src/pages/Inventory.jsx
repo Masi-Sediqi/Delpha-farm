@@ -1,3 +1,4 @@
+import { isConsumedProduct } from "../utils/expiryConsumption";
 import PartySearchSelect from "../components/PartySearchSelect";
 import { createPortal } from "react-dom";
 import { afghanToGregorian, formatAfghanDate } from "../utils/afghanDate";
@@ -662,7 +663,7 @@ export default function Inventory() {
 
   const groupName = (product) => groupNameById(productGroups, product.groupId, product.group || "—") || "—";
 
-  const inventoryRows = useMemo(() => products.map((product) => {
+  const inventoryRows = useMemo(() => products.filter(product => !isConsumedProduct(stockMovements, product.id)).map((product) => {
     const stock = getProductStock(stockMovements, product.id, 0);
     const totals = getProductStockTotals(stockMovements, product.id);
     const batches = getProductBatchBalances(stockMovements, product.id).filter((batch) => stockNumber(batch.available) !== 0);
