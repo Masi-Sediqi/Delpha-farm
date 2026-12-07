@@ -1,8 +1,11 @@
+import { stampSaleInvoicePrintTime } from "./saleInvoicePrintTime";
+
 const letterWidth = 816;
 const letterHeight = 1056;
 
 export async function downloadSaleInvoice(invoice, filename) {
   const template = invoice.cloneNode(true);
+  stampSaleInvoicePrintTime(template);
   template.classList.add("sales-invoice-pdf-page");
   template.style.setProperty("width", `${letterWidth}px`, "important");
   template.style.setProperty("box-sizing", "border-box", "important");

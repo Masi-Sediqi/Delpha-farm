@@ -837,8 +837,8 @@ export default function Dashboard({ currentUser }) {
           {["USD", "EUR", "INR"].filter(code => Number(settings?.[0]?.exchangeRates?.[code]) > 0).map(code => (
             <div className="ph-exchange-rate" key={code}>
               <strong>{code}</strong>
-              <div><span dir="ltr">1 {code} = {Number(settings[0].exchangeRates[code]).toLocaleString("en-US", { maximumFractionDigits: 6 })} AFN</span>
-                <small dir="ltr">1 AFN = {exchangeRate(settings[0].exchangeRates, "AFN", code).toLocaleString("en-US", { maximumFractionDigits: 8 })} {code}</small></div>
+              <div><span dir="ltr">1 {code} = {Number(settings[0].exchangeRates[code]).toLocaleString("en-US", { maximumFractionDigits: 2 })} AFN</span>
+                <small dir="ltr">1 AFN = {exchangeRate(settings[0].exchangeRates, "AFN", code).toLocaleString("en-US", { maximumFractionDigits: 2 })} {code}</small></div>
             </div>
           ))}
           {!["USD", "EUR", "INR"].some(code => Number(settings?.[0]?.exchangeRates?.[code]) > 0) && <p>{language === "en" ? "No exchange rates configured." : "هنوز نرخ اسعار ثبت نشده است."}</p>}

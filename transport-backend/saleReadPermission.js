@@ -5,7 +5,7 @@ export function canReadSalesDependency(user, name) {
 }
 const pick = (row, keys) => Object.fromEntries(keys.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
 export function projectSalesDependency(name, items) {
-  if (name === 'settings') return items.map(r=>pick(r,['id','exchangeRates','currencyDecimals']));
+  if (name === 'settings') return items.map(r=>pick(r,['id','exchangeRates']));
   if (name === 'partyCashTransactions') return items.filter(r=>r.partyType==='customer').map(r=>pick(r,['id','partyType','partyId','currency','direction','amount']));
   if (name === 'customerPayments') return items.map(r=>pick(r,['id','customerId','currency','amount']));
   if (name === 'saleReturns') return items.map(r=>pick(r,['id','customerId','saleId','currency','totalAmount']));

@@ -1,3 +1,4 @@
+import { stampSaleInvoicePrintTime } from "../utils/saleInvoicePrintTime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, FileBarChart, FileSpreadsheet, Printer, Save, Search, Settings2 } from "lucide-react";
@@ -98,6 +99,7 @@ async function buildStyledXlsxBuffer({title,subtitle,headers,rows,widths}){
     values.forEach((value,columnIndex)=>{
       const cell=outputRow.getCell(columnIndex+1);
       cell.value=value??"";
+      if(typeof value==="number") cell.numFmt="0.##";
       cell.font={name:"Calibri",size:11,color:{argb:"FF111111"}};
       cell.alignment={horizontal:"right",vertical:"center",wrapText:true};
       cell.border={top:{style:"thin",color:{argb:"FFD9E0E6"}},bottom:{style:"thin",color:{argb:"FFD9E0E6"}},left:{style:"thin",color:{argb:"FFD9E0E6"}},right:{style:"thin",color:{argb:"FFD9E0E6"}}};
@@ -296,7 +298,7 @@ export default function Reports(){
       const rate = reportType === "purchases" ? row.unitCost : (row.quantity ? row.grossSale / row.quantity : 0);
       const name = basisValue ? row.productNameDari : `${row.productNameDari} · بل ${reportBillNumber(row)}`;
       const amount = Object.keys(totals).length > 1 ? `${money(row.amount)} ${row.currency}` : money(row.amount);
-      return [index + 1, name, money(row.quantity), rate.toLocaleString("en-US", {maximumFractionDigits: 3}), amount];
+      return [index + 1, name, money(row.quantity), rate.toLocaleString("en-US", {maximumFractionDigits: 2}), amount];
     }),
     summaries: Object.entries(totals).map(([currency, amount]) => [
       reportType === "sales" ? "مبلغ مجموعی فروشات" : "مبلغ مجموعی خریداری",
@@ -320,6 +322,7 @@ export default function Reports(){
   const exportExcel=async()=>{try{const data=getExportData({ includePurchaseSystemNumber: true }),buffer=await (companyFormat ? companySalesWorkbook(ExcelJS,companyGroups,showBatchNumbers) : buildStyledXlsxBuffer(data)),blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`report-${reportType}-${today()}.xlsx`;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(error){console.error("Excel export failed",error);window.alert("خروجی Excel ساخته نشد. لطفاً دوباره تلاش کنید.")}};
   const downloadPdf=async()=>{
     if(pdfProgress!==null)return;
+    const printTime = new Date();
     const invoicePages = invoiceLayout
       ? [...(invoicePrintRef.current?.querySelectorAll(".sales-invoice-document") || [])].flatMap(document => {
           const rowCount = document.querySelectorAll("tbody tr").length;
@@ -339,7 +342,7 @@ export default function Reports(){
     // A screenshot per page is costly. Prevent huge requests from locking up the browser.
     const MAX_PDF_PAGES=120;
     if(pages>MAX_PDF_PAGES){
-      window.alert(`این راپور ${data.rows.length.toLocaleString("en-US")} ریکارد و حدود ${pages} صفحه دارد. برای جلوگیری از هنگ‌کردن سیستم، PDF تا ${MAX_PDF_PAGES} صفحه پشتیبانی می‌شود. لطفاً تاریخ یا شخص را محدود کنید، یا برای تمام اطلاعات از Excel/CSV استفاده کنید.`);
+      window.alert(`این راپور ${data.rows.length.toLocaleString("en-US", { maximumFractionDigits: 2 })} ریکارد و حدود ${pages} صفحه دارد. برای جلوگیری از هنگ‌کردن سیستم، PDF تا ${MAX_PDF_PAGES} صفحه پشتیبانی می‌شود. لطفاً تاریخ یا شخص را محدود کنید، یا برای تمام اطلاعات از Excel/CSV استفاده کنید.`);
       return;
     }
     pdfCancelRef.current=false;
@@ -390,6 +393,7 @@ export default function Reports(){
         const section = invoicePages[index];
         if (!section) return create("p", "برای این فیلتر ریکاردی یافت نشد.", "apg-pdf-page");
         const page = section.document.cloneNode(true);
+        stampSaleInvoicePrintTime(page, printTime);
         page.classList.add("sales-invoice-pdf-page");
         [...page.querySelectorAll("tbody tr")].forEach((row, position) => {
           if (position < section.start || position >= section.end) row.remove();
@@ -493,7 +497,7 @@ export default function Reports(){
     finally{sheet.remove();document.documentElement.style.overflow=originalOverflow;pdfCancelRef.current=false;setPdfProgress(null)}
 
   };
-  const exportCsv=()=>{const{headers,rows:exportRows}=getExportData(),lines=[headers,...exportRows],blob=new Blob(["\ufeff"+lines.map(line=>line.map(v=>`"${String(v??"").replaceAll('"','""')}"`).join(",")).join("\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`report-${reportType}-${today()}.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+  const exportCsv=()=>{const{headers,rows:exportRows}=getExportData(),lines=[headers,...exportRows],blob=new Blob(["\ufeff"+lines.map(line=>line.map(v=>`"${String(typeof v === "number" ? Number(v.toFixed(2)) : v ?? "").replaceAll('"','""')}"`).join(",")).join("\n")],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=`report-${reportType}-${today()}.csv`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
   const saveSettings=()=>localStorage.setItem("reports-builder-settings",JSON.stringify({reportType,basis,basisValue,preset,from,to,measure,trade,showBatchNumbers}));
   return <div className="reports-page" dir="rtl">
     {pdfProgress!==null&&createPortal(<div role="status" aria-live="polite" style={{position:"fixed",inset:0,zIndex:2147483647,display:"flex",alignItems:"center",justifyContent:"center",background:"rgba(9,22,29,.94)",direction:"rtl",padding:20}}>
@@ -527,7 +531,7 @@ export default function Reports(){
     {shown&&<section className={`report-sheet ${invoiceLayout ? "sales-invoice-sheet" : ""} ${reportType==="sales"?"report-sheet-sales":""} ${reportType==="purchases"?"report-sheet-purchases":""}`}>
       <div className="report-sheet-tools no-print"><button onClick={downloadPdf} disabled={pdfProgress!==null}><Printer size={16}/> {pdfProgress ? `PDF ${pdfProgress.current}/${pdfProgress.total}` : "PDF"}</button><button onClick={exportExcel}><FileSpreadsheet size={16}/> Excel</button><button onClick={exportCsv}><Download size={16}/> CSV</button><label className="report-search-box"><Search size={15}/><input value={reportSearch} onChange={e=>setReportSearch(e.target.value)} placeholder="جستجو در راپور..." aria-label="جستجو در راپور"/></label></div>
       {invoiceLayout && <div className="sales-invoice-print-only" ref={invoicePrintRef}><SalesInvoiceReport rows={filteredRows} sales={sales} customers={customers} company={invoiceSettings[0] || {}} /></div>}
-      {companyFormat ? <>{companyGroups.length ? companyGroups.map(g=><div className="report-bill-preview" key={JSON.stringify([g.company,g.currency])}><h2>{g.title}</h2><table><thead><tr>{["#","اسم ادویه","مقدار","نرخ","مبلغ",...(showBatchNumbers ? ["بچ نمبر"] : [])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{g.rows.map(r=><tr key={r[0]}>{r.map((v,i)=><td key={i} dir={i===1?"rtl":"ltr"}>{i===3?v.toFixed(3):i===4?v.toFixed(2):v}</td>)}</tr>)}</tbody><tfoot><tr><th colSpan={4}>مبلغ مجموعی فروشات</th><td dir="ltr">{g.total.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}</td>{showBatchNumbers && <td />}</tr></tfoot></table></div>) : <p>برای این فیلتر ریکاردی یافت نشد.</p>}</> : billReport ? <div className="report-bill-preview">
+      {companyFormat ? <>{companyGroups.length ? companyGroups.map(g=><div className="report-bill-preview" key={JSON.stringify([g.company,g.currency])}><h2>{g.title}</h2><table><thead><tr>{["#","اسم ادویه","مقدار","نرخ","مبلغ",...(showBatchNumbers ? ["بچ نمبر"] : [])].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{g.rows.map(r=><tr key={r[0]}>{r.map((v,i)=><td key={i} dir={i===1?"rtl":"ltr"}>{i===3||i===4?v.toFixed(2):v}</td>)}</tr>)}</tbody><tfoot><tr><th colSpan={4}>مبلغ مجموعی فروشات</th><td dir="ltr">{g.total.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}</td>{showBatchNumbers && <td />}</tr></tfoot></table></div>) : <p>برای این فیلتر ریکاردی یافت نشد.</p>}</> : billReport ? <div className="report-bill-preview">
         <h2>{billReport.title}</h2>
         <p>{billReport.subtitle}</p>
         <table>

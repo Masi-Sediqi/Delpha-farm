@@ -27,8 +27,8 @@ import "./Agent.css";
 
 const STORAGE_KEY = "isp-agent-conversations";
 
-const money = (value) => `${Number(value || 0).toLocaleString("en-US")} AFN`;
-const number = (value) => Number(value || 0).toLocaleString("en-US");
+const money = (value) => `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} AFN`;
+const number = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const lower = (value) => String(value || "").toLowerCase();
 const today = todayDateValue();
 const isInactiveCustomer = (customer) =>

@@ -9,7 +9,7 @@ import {
   History,
 } from "lucide-react";
 
-const money = (value) => Number(value || 0).toLocaleString("en-US");
+const money = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 const getTrackingLabel = (asset) =>
   String(asset?.identityTracking || "").toLowerCase().includes("individual")

@@ -5,7 +5,7 @@ import { formatDateTime } from "../utils/afghanDate";
 import { buildTowerInsights, sumTowerRows } from "../utils/towerInsights";
 import "./TowerAssets.css";
 
-const number = (value) => Number(value || 0).toLocaleString("en-US");
+const number = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 const configs = {
   categories: {

@@ -8,7 +8,7 @@ import {
 } from "../utils/customerInsights";
 import "./Customers.css";
 
-const number = (value) => Number(value || 0).toLocaleString("en-US");
+const number = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 const configs = {
   categories: {

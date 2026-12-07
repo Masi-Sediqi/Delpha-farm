@@ -141,7 +141,7 @@ const [categoryMenu, setCategoryMenu] = useState(null);
     });
 
 
-  const money = (value) => Number(value || 0).toLocaleString("en-US");
+  const money = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 const generateNextAssetId = () => {
   const maxNumber = assets.reduce((max, asset) => {

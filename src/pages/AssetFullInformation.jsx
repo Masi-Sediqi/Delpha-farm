@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Eye,
@@ -79,7 +80,7 @@ const emptyTransferForm = {
 };
 
 function money(value) {
-    return Number(value || 0).toLocaleString("en-US");
+    return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 function createIdentityRecord(index, existingRecord = {}) {
@@ -5081,8 +5082,8 @@ const handleEditPurchaseBillImageChange = (event) => {
 
                                 <label>
                                     Quantity ({purchaseUsageUnit})
-                                    <input
-                                        type="number" lang="en"
+                                    <DecimalInput
+                                        lang="en"
                                         min="1"
                                         value={purchaseRecordForm.quantity}
                                         onChange={(event) => {
@@ -5110,7 +5111,7 @@ const handleEditPurchaseBillImageChange = (event) => {
                                                 };
                                             });
                                         }}
-                                        step={isIndividualAsset ? "1" : "any"}
+                                        step={isIndividualAsset ? "1" : "0.01"}
                                     />
                                 </label>
 
@@ -5540,8 +5541,8 @@ const handleEditPurchaseBillImageChange = (event) => {
                                                                 className="asset-transfer-row-amounts"
                                                                 onClick={(event) => event.stopPropagation()}
                                                             >
-                                                                <input
-                                                                    type="number" lang="en"
+                                                                <DecimalInput
+                                                                    lang="en"
                                                                     min="0"
                                                                     value={rowSalePrice}
                                                                     placeholder="Sale Price"
@@ -5565,8 +5566,8 @@ const handleEditPurchaseBillImageChange = (event) => {
                                                                 className="asset-transfer-row-amounts single"
                                                                 onClick={(event) => event.stopPropagation()}
                                                             >
-                                                                <input
-                                                                    type="number" lang="en"
+                                                                <DecimalInput
+                                                                    lang="en"
                                                                     min="0"
                                                                     value={rowDepositPrice}
                                                                     placeholder="Deposit"
@@ -6372,10 +6373,9 @@ const handleEditPurchaseBillImageChange = (event) => {
 
                                 <label>
                                     Repair Cost
-                                    <input
-                                        type="number" lang="en"
+                                    <DecimalInput
+                                        lang="en"
                                         min="0"
-                                        step="any"
                                         value={repairResultForm.repairCost}
                                         onChange={(event) =>
                                             setRepairResultForm((previous) => ({
@@ -6388,11 +6388,10 @@ const handleEditPurchaseBillImageChange = (event) => {
 
                                 <label>
                                     Paid Amount
-                                    <input
-                                        type="number" lang="en"
+                                    <DecimalInput
+                                        lang="en"
                                         min="0"
                                         max={Number(repairResultForm.repairCost || 0)}
-                                        step="any"
                                         value={repairResultForm.paidAmount}
                                         onChange={(event) =>
                                             setRepairResultForm((previous) => ({
@@ -6734,10 +6733,10 @@ const handleEditPurchaseBillImageChange = (event) => {
 
                 <label>
                     Purchase Price
-                    <input
-                        type="number" lang="en"
+                    <DecimalInput
+                        lang="en"
                         min="0"
-                        step="any"
+                        step="0.01"
                         value={
                             editMovementForm.unitPrice || ""
                         }
@@ -6780,10 +6779,10 @@ const handleEditPurchaseBillImageChange = (event) => {
 
                 <label>
                     Paid Amount
-                    <input
-                        type="number" lang="en"
+                    <DecimalInput
+                        lang="en"
                         min="0"
-                        step="any"
+                        step="0.01"
                         max={
                             Number(editMovementForm.quantity || 0) *
                             Number(editMovementForm.unitPrice || 0)

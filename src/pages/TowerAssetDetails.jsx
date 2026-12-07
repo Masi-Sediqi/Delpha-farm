@@ -5,7 +5,7 @@ import { formatDateTime } from "../utils/afghanDate";
 import "./TowerAssetDetails.css";
 import ShamsiDateInput from "../components/ShamsiDateInput";
 
-const money = (value) => Number(value || 0).toLocaleString("en-US");
+const money = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 const getRecordAssets = (record) => {
   if (Array.isArray(record?.assets)) return record.assets;

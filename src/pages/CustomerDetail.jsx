@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -54,6 +55,7 @@ const translations = {
     currentBalance: "Current Balance",
     transactions: "Customer Ledger",
     customerInfo: "Customer Information",
+    customerName: "Customer name",
     customerType: "Customer Type",
     individual: "Individual",
     business: "Business",
@@ -71,7 +73,7 @@ const translations = {
     debit: "Sale / Debit",
     credit: "Paid",
     remaining: "Remaining",
-    balance: "Running Balance",
+    balance: "Balance",
     actions: "Actions",
     edit: "Edit",
     delete: "Delete",
@@ -131,6 +133,7 @@ const translations = {
     currentBalance: "بیلانس فعلی",
     transactions: "لیجر مشتری",
     customerInfo: "معلومات مشتری",
+    customerName: "اسم مشتری",
     customerType: "نوع مشتری",
     individual: "شخصی",
     business: "شرکتی",
@@ -148,7 +151,7 @@ const translations = {
     debit: "فروش / بدهکار",
     credit: "پرداخت",
     remaining: "باقی‌مانده",
-    balance: "بیلانس جاری",
+    balance: "بیلانس",
     actions: "عملیات",
     edit: "ویرایش",
     delete: "حذف",
@@ -208,6 +211,7 @@ const translations = {
     currentBalance: "اوسنی بیلانس",
     transactions: "د پېرودونکي لیجر",
     customerInfo: "د پېرودونکي معلومات",
+    customerName: "د پېرودونکي نوم",
     customerType: "د پېرودونکي ډول",
     individual: "شخصي",
     business: "شرکتي",
@@ -225,7 +229,7 @@ const translations = {
     debit: "خرڅلاو / بدهکار",
     credit: "تادیه",
     remaining: "پاتې",
-    balance: "روان بیلانس",
+    balance: "بیلانس",
     actions: "عملیات",
     edit: "سمون",
     delete: "حذف",
@@ -386,7 +390,7 @@ export default function CustomerDetail() {
         date: customer?.openingBalanceDate || customer?.createdAt || "",
         recordedAt: "",
         reference: "OPENING",
-        description: `${t.systemOpening} · ${numeric(openingBalance).toLocaleString("en-US")} ${currencyCode}`,
+        description: `${t.systemOpening} · ${numeric(openingBalance).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currencyCode}`,
         kind: "opening",
         currency: currencyCode,
         debit: openingBalance > 0 ? openingBalance : 0,
@@ -413,7 +417,7 @@ export default function CustomerDetail() {
         recordedAt: sale.createdAt || sale.updatedAt || "",
         reference: sale.invoiceNumber || sale.id,
         description: [
-          `${t.systemSale} · ${sale.invoiceNumber || sale.id || "—"} · ${saleTotal.toLocaleString("en-US")} ${normalizeCurrency(sale.currency || customer?.currency || currencyCode)}`,
+          `${t.systemSale} · ${sale.invoiceNumber || sale.id || "—"} · ${saleTotal.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${normalizeCurrency(sale.currency || customer?.currency || currencyCode)}`,
           sale.notes,
         ].filter(Boolean).join(" — "),
         kind: "sale",
@@ -439,7 +443,7 @@ export default function CustomerDetail() {
         recordedAt: item.createdAt || item.updatedAt || "",
         reference: item.returnNo || item.id,
         description: [
-          `${t.systemSaleReturn} · ${item.returnNo || item.id || "—"} · ${numeric(item.totalAmount).toLocaleString("en-US")} ${normalizeCurrency(item.currency || linkedSale?.currency || customer?.currency || currencyCode)}`,
+          `${t.systemSaleReturn} · ${item.returnNo || item.id || "—"} · ${numeric(item.totalAmount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${normalizeCurrency(item.currency || linkedSale?.currency || customer?.currency || currencyCode)}`,
           item.notes,
         ].filter(Boolean).join(" — "),
         kind: "sale-return",
@@ -461,7 +465,7 @@ export default function CustomerDetail() {
         recordedAt: payment.createdAt || payment.updatedAt || "",
         reference: payment.reference || `PAY-${String(payment.id).slice(-6)}`,
         description: [
-          `${t.systemPayment} · ${payment.reference || `PAY-${String(payment.id).slice(-6)}`} · ${numeric(payment.amount).toLocaleString("en-US")} ${normalizeCurrency(payment.currency || customer?.currency || currencyCode)}`,
+          `${t.systemPayment} · ${payment.reference || `PAY-${String(payment.id).slice(-6)}`} · ${numeric(payment.amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${normalizeCurrency(payment.currency || customer?.currency || currencyCode)}`,
           payment.description,
         ].filter(Boolean).join(" — "),
         kind: "manual-payment",
@@ -485,7 +489,7 @@ export default function CustomerDetail() {
         recordedAt: payment.createdAt || payment.updatedAt || "",
         reference: payment.reference || payment.id,
         description: [
-          `${payment.direction === "in" ? t.systemPayment : t.systemCashTransaction} · ${payment.reference || payment.id || "—"} · ${amount.toLocaleString("en-US")} ${normalizeCurrency(payment.currency || currencyCode)}`,
+          `${payment.direction === "in" ? t.systemPayment : t.systemCashTransaction} · ${payment.reference || payment.id || "—"} · ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${normalizeCurrency(payment.currency || currencyCode)}`,
           payment.description,
         ].filter(Boolean).join(" — "),
         kind: "cash-journal",
@@ -686,7 +690,7 @@ export default function CustomerDetail() {
               </label>
               <label>
                 <span><BadgeDollarSign size={15} />{t.amount}</span>
-                <input autoFocus type="number" lang="en" min="0" step="any" value={paymentForm.amount} onChange={(e) => setPaymentForm((prev) => ({ ...prev, amount: e.target.value }))} />
+                <DecimalInput autoFocus lang="en" min="0" value={paymentForm.amount} onChange={(e) => setPaymentForm((prev) => ({ ...prev, amount: e.target.value }))} />
               </label>
               <label>
                 <span><BadgeDollarSign size={15} />{t.currency}</span>
@@ -749,10 +753,16 @@ export default function CustomerDetail() {
       const headingHeight = [...measure.children].slice(0, 2).reduce((height, element) => height + element.getBoundingClientRect().height, 0);
       const padding = getComputedStyle(measure);
       const verticalPadding = parseFloat(padding.paddingTop) + parseFloat(padding.paddingBottom);
+      const pageNumber = document.createElement("footer");
+      pageNumber.className = "customer-ledger-page-number";
+      pageNumber.dir = "ltr";
+      pageNumber.textContent = "1 / 1";
+      measure.append(pageNumber);
+      const pageNumberHeight = pageNumber.getBoundingClientRect().height;
       const pages = [...measure.querySelectorAll(".customer-ledger-document-currency")].flatMap(section => {
         const rows = [...section.querySelectorAll("tbody tr")];
         const bodyHeight = section.querySelector("tbody").getBoundingClientRect().height;
-        const budget = 1044 - headingHeight - verticalPadding - (section.getBoundingClientRect().height - bodyHeight);
+        const budget = 1044 - headingHeight - verticalPadding - pageNumberHeight - (section.getBoundingClientRect().height - bodyHeight);
         const ranges = [];
         let start = 0;
         let height = 0;
@@ -778,8 +788,10 @@ export default function CustomerDetail() {
           if (position < start || position >= end) row.remove();
         });
         if (!last) tableSection.querySelector(".customer-ledger-document-total")?.remove();
+        const footer = pageNumber.cloneNode(false);
+        footer.textContent = (pageIndex + 1) + " / " + pages.length;
         page.append(ledgerDocument.querySelector("header").cloneNode(true),
-          ledgerDocument.querySelector(".customer-ledger-document-meta").cloneNode(true), tableSection);
+          ledgerDocument.querySelector(".customer-ledger-document-meta").cloneNode(true), tableSection, footer);
         return page;
       }, `customer-ledger-${customerId}.pdf`, { sharp: true });
     } catch (error) {
@@ -837,8 +849,8 @@ export default function CustomerDetail() {
                   <div><span><Mail size={15} />{t.email}</span><strong>{customer.email || "—"}</strong></div>
                   {customer.customerType === "business" && <div><span><Building2 size={15} />{t.company}</span><strong>{customer.companyName || "—"}</strong></div>}
                   <div><span><MapPin size={15} />{t.address}</span><strong>{fullAddress}</strong></div>
-                  <div><span><Wallet size={15} />{t.openingBalance}</span><strong>{numeric(customer.openingBalance).toLocaleString("en-US")} {currencyCode}</strong></div>
-                  <div><span><BadgeDollarSign size={15} />{t.creditLimit}</span><strong>{numeric(customer.creditLimit).toLocaleString("en-US")} {currencyCode}</strong></div>
+                  <div><span><Wallet size={15} />{t.openingBalance}</span><strong>{numeric(customer.openingBalance).toLocaleString("en-US", { maximumFractionDigits: 2 })} {currencyCode}</strong></div>
+                  <div><span><BadgeDollarSign size={15} />{t.creditLimit}</span><strong>{numeric(customer.creditLimit).toLocaleString("en-US", { maximumFractionDigits: 2 })} {currencyCode}</strong></div>
                   <div className="notes"><span><FileText size={15} />{t.notes}</span><strong>{customer.notes || "—"}</strong></div>
                 </div>
               </div>
@@ -859,8 +871,7 @@ export default function CustomerDetail() {
                 <h3>{language === "fa" ? "تفصیل صورت حساب طلبات" : t.transactions}</h3>
               </header>
               <div className="customer-ledger-document-meta">
-                <div><strong>{customerName}</strong><div>{fullAddress}</div></div>
-                <span>{ledger.length} {language === "fa" ? "معامله" : t.transactions}</span>
+                <div><strong>{t.customerName}: <bdi>{customerName}</bdi></strong><div>{fullAddress}</div></div>
               </div>
               {[...new Set(ledger.length ? ledger.map(entry => entry.currency) : [currencyCode])].map(currency => {
                 const entries = ledger.filter(entry => entry.currency === currency);

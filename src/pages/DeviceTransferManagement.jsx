@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { useEffect, useMemo, useState } from "react";
 import { useJsonCollection } from "../hooks/useJsonCollection";
 import { notify } from "../utils/notify";
@@ -106,7 +107,7 @@ const RECOVERY_STATUSES = [
   "Deposit Adjusted",
 ];
 
-const money = (value) => Number(value || 0).toLocaleString("en-US");
+const money = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const keyOf = (value) => String(value || "");
 const itemLabel = (id, name) => [id, name].filter(Boolean).join(" - ") || "-";
 
@@ -1667,8 +1668,8 @@ const deleteTransferRecord = async () => {
               </label>
               <label>
                 Withdraw Amount
-                <input
-                  type="number" lang="en"
+                <DecimalInput
+                  lang="en"
                   min="0"
                   name="refundAmount"
                   value={form.refundAmount}
@@ -1822,8 +1823,8 @@ const deleteTransferRecord = async () => {
                     </td>
                     {isCustomerSale && (
                       <td>
-                        <input
-                          type="number" lang="en"
+                        <DecimalInput
+                          lang="en"
                           min="0"
                           value={
                             rowSalePrices[row.rowKey] ??
@@ -1864,8 +1865,8 @@ const deleteTransferRecord = async () => {
                     )}
                     {isCustomerWaste && (
                       <td>
-                        <input
-                          type="number" lang="en"
+                        <DecimalInput
+                          lang="en"
                           min="0"
                           value={
                             rowDamageAmounts[row.rowKey] ??
@@ -1884,8 +1885,8 @@ const deleteTransferRecord = async () => {
                     )}
                     {isCustomerWaste && (
                       <td>
-                        <input
-                          type="number" lang="en"
+                        <DecimalInput
+                          lang="en"
                           min="0"
                           max={Number(
                             rowDamageAmounts[row.rowKey] ??

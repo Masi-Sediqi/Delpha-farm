@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { useJsonCollection } from "../hooks/useJsonCollection";
@@ -42,7 +43,7 @@ const emptyEditForm = {
 };
 
 function money(value) {
-  return Number(value || 0).toLocaleString("en-US");
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 function CustomerIssueDevice() {
@@ -3695,8 +3696,8 @@ if (!movementsSaved) {
 
                           <label className="customer-issue-buyback-price">
                             <span>Purchase Price</span>
-                            <input
-                              type="number" lang="en"
+                            <DecimalInput
+                              lang="en"
                               min="0"
                               value={
                                 buybackForm.purchasePrices[transferId] ??
@@ -3736,8 +3737,8 @@ if (!movementsSaved) {
 
                 <label>
                   Paid Amount
-                  <input
-                    type="number" lang="en"
+                  <DecimalInput
+                    lang="en"
                     min="0"
                     max={buybackTotal}
                     value={buybackForm.paidAmount}
@@ -4324,8 +4325,8 @@ if (!movementsSaved) {
                     {formData.sourceType === "Customer" && (
                       <div className="customer-issue-form-group">
                         <label>Return Amount</label>
-                        <input
-                          type="number" lang="en"
+                        <DecimalInput
+                          lang="en"
                           min="0"
                           name="depositRefundAmount"
                           value={formData.depositRefundAmount}
@@ -5294,8 +5295,8 @@ if (!movementsSaved) {
                         Sale Price
                       </label>
 
-                      <input
-                        type="number" lang="en"
+                      <DecimalInput
+                        lang="en"
                         min="0"
                         name="salePrice"
                         value={
@@ -5312,8 +5313,8 @@ if (!movementsSaved) {
                         Paid Amount
                       </label>
 
-                      <input
-                        type="number" lang="en"
+                      <DecimalInput
+                        lang="en"
                         min="0"
                         name="paidAmount"
                         value={
@@ -5367,8 +5368,8 @@ if (!movementsSaved) {
                         Security Deposit
                       </label>
 
-                      <input
-                        type="number" lang="en"
+                      <DecimalInput
+                        lang="en"
                         min="0"
                         name="depositAmount"
                         value={

@@ -160,7 +160,7 @@ export default function InventoryExpiry() {
     const heading = doc.createElement("h2");
     heading.textContent = t.title;
     const count = doc.createElement("p");
-    count.textContent = `${t.total}: ${reportRows.length.toLocaleString("en-US")}`;
+    count.textContent = `${t.total}: ${reportRows.length.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
     const table = doc.createElement("table");
     const header = table.createTHead().insertRow();
@@ -242,14 +242,14 @@ export default function InventoryExpiry() {
       <label>{t.range} <select value={months} onChange={(event) => setMonths(event.target.value)}><option value="all">{t.all}</option>{[3, 6, 9, 12, 15, 18, 21, 24].map((n) => <option key={n} value={n}>{n} {t.months}</option>)}</select></label>
     </div>
     {rows.some(row => legacyMarks.has(row.key) && row.available > 0) && <p role="status">تیک‌های قدیمی فقط در مرورگر ذخیره شده بودند؛ برای ثبت خروج واقعی، دوباره بچ موردنظر را تیک بزنید.</p>}
-    <div className="expiry-count"><FileText size={16}/> {t.total}: <strong className="expiry-screen-only">{visibleRows.length.toLocaleString("en-US")}</strong><strong className="expiry-print-only">{reportRows.length.toLocaleString("en-US")}</strong></div>
+    <div className="expiry-count"><FileText size={16}/> {t.total}: <strong className="expiry-screen-only">{visibleRows.length.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><strong className="expiry-print-only">{reportRows.length.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></div>
     <div className="expiry-table-scroll"><table className="expiry-table"><thead><tr><th>#</th><th className="expiry-consumed expiry-screen-only" scope="col">{consumedLabel}</th><th>{t.medicine}</th><th>{t.manufacturer}</th><th>{t.madeIn}</th><th>{t.batch}</th><th>{t.purchase}</th><th>{t.expiry}</th><th>{t.days}</th><th>{t.remainingMonths}</th><th>{t.qty}</th><th>{t.status}</th></tr></thead><tbody>
       {visibleRows.map((row, index) => <tr key={row.key} className={row.consumed ? "expiry-screen-only" : undefined} onClick={() => navigate(`/product-detail/${row.productId}`)}>
         <td className="expiry-row-number"><span className="expiry-screen-only">{index + 1}</span></td>
         <td className="expiry-consumed expiry-screen-only" onClick={(event) => event.stopPropagation()}>
           <input type="checkbox" aria-label={`${consumedLabel} — ${row.productName} (${row.batchNo})`} checked={row.consumed} disabled={saving || !movementsLoaded || (row.available <= 0 && !row.consumed)} onChange={(event) => toggleConsumed(row, event.target.checked)} />
         </td>
-        <td className="expiry-medicine">{row.productName}</td><td>{row.company || "—"}</td><td>{row.country || "—"}</td><td>{row.batchNo}</td><td>{formatAfghanDate(row.purchaseDate || "—")}</td><td dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }}>{formatExpiryDate(row.expiryDate) || "—"}</td><td>{row.days ?? "—"}</td><td>{row.days === null ? "—" : (row.days / 30.44).toFixed(1)}</td><td>{row.available.toLocaleString("en-US")}</td><td><span className={`expiry-status ${row.status}`}>{t[row.status]}</span></td>
+        <td className="expiry-medicine">{row.productName}</td><td>{row.company || "—"}</td><td>{row.country || "—"}</td><td>{row.batchNo}</td><td>{formatAfghanDate(row.purchaseDate || "—")}</td><td dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }}>{formatExpiryDate(row.expiryDate) || "—"}</td><td>{row.days ?? "—"}</td><td>{row.days === null ? "—" : (row.days / 30.44).toFixed(1)}</td><td>{row.available.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td><td><span className={`expiry-status ${row.status}`}>{t[row.status]}</span></td>
       </tr>)}
       {!visibleRows.length && <tr className="expiry-screen-only"><td className="expiry-no-results" colSpan={12}>{t.none}</td></tr>}
       {!reportRows.length && <tr className="expiry-print-only"><td className="expiry-no-results" colSpan={11}>{t.none}</td></tr>}

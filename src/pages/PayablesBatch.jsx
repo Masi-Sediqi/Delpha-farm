@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { partyAccountRows, accountCurrency } from "../utils/partyAccounts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -370,14 +371,13 @@ export default function PayablesBatch() {
                 <label className="payables-payment-amount">
                   <span>{t.amount}</span>
                   <div className="payables-payment-amount-input">
-                    <input
+                    <DecimalInput
                       ref={(node) => {
                         if (node) amountRefs.current.set(id, node);
                         else amountRefs.current.delete(id);
                       }}
-                      type="number" lang="en"
+                      lang="en"
                       min="0"
-                      step="0.01"
                       value={amounts[id] ?? ""}
                       onChange={(event) => setAmounts((prev) => ({ ...prev, [id]: event.target.value }))}
                       placeholder="0.00"

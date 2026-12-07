@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useJsonCollection } from "../hooks/useJsonCollection";
@@ -84,7 +85,7 @@ function TrashIcon() {
 }
 
 function money(value) {
-  return Number(value || 0).toLocaleString("en-US");
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 function Customers() {
@@ -1097,8 +1098,8 @@ const saveIssueDevice = async (event) => {
             <>
               <div className="customer-form-group">
                 <label>Sale Price</label>
-                <input
-                  type="number" lang="en"
+                <DecimalInput
+                  lang="en"
                   min="0"
                   name="salePrice"
                   value={issueDeviceForm.salePrice}
@@ -1109,8 +1110,8 @@ const saveIssueDevice = async (event) => {
 
               <div className="customer-form-group">
                 <label>Paid Amount</label>
-                <input
-                  type="number" lang="en"
+                <DecimalInput
+                  lang="en"
                   min="0"
                   name="paidAmount"
                   value={issueDeviceForm.paidAmount}
@@ -1122,7 +1123,7 @@ const saveIssueDevice = async (event) => {
               <div className="customer-form-group">
                 <label>Remain Amount</label>
                 <input
-                  value={`${Number(issueDeviceForm.remainAmount || 0).toLocaleString("en-US")} AFN`}
+                  value={`${Number(issueDeviceForm.remainAmount || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} AFN`}
                   readOnly
                 />
               </div>
@@ -1145,8 +1146,8 @@ const saveIssueDevice = async (event) => {
 
               <div className="customer-form-group">
                 <label>Security Deposit Amount</label>
-                <input
-                  type="number" lang="en"
+                <DecimalInput
+                  lang="en"
                   min="0"
                   name="depositAmount"
                   value={issueDeviceForm.depositAmount}

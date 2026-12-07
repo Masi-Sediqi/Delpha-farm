@@ -295,9 +295,9 @@ const formatQuantityPair = (pieces, product, language) => {
   const value = stockNumber(pieces);
   const { multiplier } = productUnitInfo(product, language);
   const mainUnits = value / multiplier;
-  const mainText = Number.isInteger(mainUnits) ? mainUnits.toLocaleString("en-US") : mainUnits.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const mainText = Number.isInteger(mainUnits) ? mainUnits.toLocaleString("en-US", { maximumFractionDigits: 2 }) : mainUnits.toLocaleString("en-US", { maximumFractionDigits: 2 });
   const cartonLabel = unitLabels[language]?.carton || unitLabels.en.carton;
-  return { mainText, piecesText: value.toLocaleString("en-US"), label: cartonLabel };
+  return { mainText, piecesText: value.toLocaleString("en-US", { maximumFractionDigits: 2 }), label: cartonLabel };
 };
 
 
@@ -766,7 +766,7 @@ export default function Inventory() {
         <div className="inventory-adjust-meta"><strong>نمبر ریکارد: {adjustNumber}</strong><span>تاریخ: {formatAfghanDate(adjustDate)}</span></div>
         <div className="inventory-adjust-table-wrap"><table className="inventory-adjust-table"><thead><tr><th>نام جنس</th><th>موجود</th><th>افزودن +</th><th>کسر -</th><th>تفصیلات</th><th></th></tr></thead><tbody>{adjustRows.map((row) => <tr key={row.id}>
           <td><PartySearchSelect records={products} partyType="product" portal language={language} placeholder="انتخاب جنس..." value={row.productId} onChange={(id) => updateAdjustmentRow(row.id, { productId: id })}/></td>
-          <td>{row.productId ? getProductStock(adjustmentStock, row.productId, 0).toLocaleString("en-US") : "0"}</td>
+          <td>{row.productId ? getProductStock(adjustmentStock, row.productId, 0).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "0"}</td>
           <td><input aria-label="افزودن" type="number" lang="en" min="0" step="1" value={row.add} onChange={(event) => updateAdjustmentQuantity(row, "add", event.target.value)}/></td>
           <td><input aria-label="کسر" type="number" lang="en" min="0" step="1" value={row.subtract} onChange={(event) => updateAdjustmentQuantity(row, "subtract", event.target.value)}/></td>
           <td><textarea aria-label="تفصیلات" rows="2" maxLength={300} value={row.details} onChange={(event) => updateAdjustmentRow(row.id, { details: event.target.value })}/></td>
@@ -782,10 +782,10 @@ export default function Inventory() {
         {[["out", t.flowOut], ["in", t.flowIn], ["both", t.flowBoth]].map(([flow, label]) => <button type="button" role="menuitem" key={flow} disabled={reportExporting} onClick={() => { const productId = reportMenu.productId; setReportMenu(null); exportProductMovements(productId, flow); }}>{label}</button>)}
       </div>, document.body)}
       <section className="inventory-stats">
-        <article><span className="inventory-stat-icon"><Layers3 /></span><div><small>{t.totalProducts}</small><strong>{summary.totalProducts.toLocaleString("en-US")}</strong></div></article>
-        <article><span className="inventory-stat-icon is-positive"><PackageCheck /></span><div><small>{t.availableProducts}</small><strong>{summary.availableProducts.toLocaleString("en-US")}</strong></div></article>
-        <article><span className="inventory-stat-icon is-danger"><PackageX /></span><div><small>{t.outOfStock}</small><strong>{summary.outOfStock.toLocaleString("en-US")}</strong></div></article>
-        <article><span className="inventory-stat-icon"><Boxes /></span><div><small>{t.totalUnits}</small><strong>{summary.totalUnits.toLocaleString("en-US")}</strong></div></article>
+        <article><span className="inventory-stat-icon"><Layers3 /></span><div><small>{t.totalProducts}</small><strong>{summary.totalProducts.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></div></article>
+        <article><span className="inventory-stat-icon is-positive"><PackageCheck /></span><div><small>{t.availableProducts}</small><strong>{summary.availableProducts.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></div></article>
+        <article><span className="inventory-stat-icon is-danger"><PackageX /></span><div><small>{t.outOfStock}</small><strong>{summary.outOfStock.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></div></article>
+        <article><span className="inventory-stat-icon"><Boxes /></span><div><small>{t.totalUnits}</small><strong>{summary.totalUnits.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></div></article>
       </section>
 
       <section className="inventory-card">
@@ -829,8 +829,8 @@ export default function Inventory() {
                           const product = products.find((item) => String(item.id) === row.productId);
                           return <li key={row.id}>
                             <strong>{product?.productName || product?.name || row.productId}</strong>
-                            {row.add > 0 && <span className="inventory-in-number"><bdi>+{row.add.toLocaleString("en-US")}</bdi> {t.pieces}</span>}
-                            {row.subtract > 0 && <span className="inventory-out-number"><bdi>−{row.subtract.toLocaleString("en-US")}</bdi> {t.pieces}</span>}
+                            {row.add > 0 && <span className="inventory-in-number"><bdi>+{row.add.toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> {t.pieces}</span>}
+                            {row.subtract > 0 && <span className="inventory-out-number"><bdi>−{row.subtract.toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> {t.pieces}</span>}
                             {row.details && <small>{row.details}</small>}
                           </li>;
                         })}
@@ -870,8 +870,8 @@ export default function Inventory() {
                       <td><div className="inventory-qty-pair"><strong>{totalIn.mainText} {totalIn.label}</strong><small>{totalIn.piecesText} {t.pieces}</small></div></td>
                       <td><div className="inventory-qty-pair"><strong>{totalOut.mainText} {totalOut.label}</strong><small>{totalOut.piecesText} {t.pieces}</small></div></td>
                       <td>{purchaseCurrency}</td>
-                      <td><div className="inventory-qty-pair"><strong>{Number(row.product.purchasePrice || 0).toLocaleString("en-US")}</strong><small>{purchaseCurrency}</small></div></td>
-                      <td><div className="inventory-qty-pair"><strong>{Number(row.product.salePrice || 0).toLocaleString("en-US")}</strong><small>{saleCurrency}</small></div></td>
+                      <td><div className="inventory-qty-pair"><strong>{Number(row.product.purchasePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><small>{purchaseCurrency}</small></div></td>
+                      <td><div className="inventory-qty-pair"><strong>{Number(row.product.salePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><small>{saleCurrency}</small></div></td>
                       <td><span className={`inventory-status ${row.stock > 0 ? "is-in" : "is-out"}`}>{row.stock > 0 ? t.inStock : t.noStock}</span></td>
                     </tr>
                   );
@@ -885,7 +885,7 @@ export default function Inventory() {
           <div className="inventory-graph-view">
             <div className="inventory-graph-heading">
               <div><span><BarChart3 size={17} /></span><div><strong>{t.stockOverview}</strong><small>{t.stockOverviewHint}</small></div></div>
-              <span className="inventory-graph-count">{filteredRows.length.toLocaleString("en-US")}</span>
+              <span className="inventory-graph-count">{filteredRows.length.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
             </div>
             {chartData.length ? (
               <>
@@ -934,7 +934,7 @@ export default function Inventory() {
                           axisLine={false}
                           width={58}
                           tick={{ fontSize: 10, fill: "var(--text-muted, #64748b)", fontWeight: 700 }}
-                          tickFormatter={(value) => Number(value || 0).toLocaleString("en-US")}
+                          tickFormatter={(value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}
                           label={{
                             value: t.currentPieces,
                             angle: -90,
@@ -949,7 +949,7 @@ export default function Inventory() {
                           axisLine={false}
                           width={58}
                           tick={{ fontSize: 10, fill: "var(--text-muted, #64748b)", fontWeight: 700 }}
-                          tickFormatter={(value) => Number(value || 0).toLocaleString("en-US")}
+                          tickFormatter={(value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}
                           label={{
                             value: `${t.receivedPieces} / ${t.issuedPieces}`,
                             angle: 90,
@@ -1032,9 +1032,9 @@ export default function Inventory() {
                     <td><strong>{row.productName || "—"}</strong></td>
                     <td><span className="inventory-batch-badge">{row.batchNo || "UNBATCHED"}</span></td>
                     <td><span className="inventory-date-cell"><CalendarClock size={14} />{formatAfghanDate(row.expiryDate || "—")}</span></td>
-                    <td>{stockNumber(row.quantityIn).toLocaleString("en-US")}</td>
-                    <td>{stockNumber(row.quantityOut).toLocaleString("en-US")}</td>
-                    <td><strong>{stockNumber(row.available).toLocaleString("en-US")}</strong></td>
+                    <td>{stockNumber(row.quantityIn).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                    <td>{stockNumber(row.quantityOut).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                    <td><strong>{stockNumber(row.available).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></td>
                     <td><span className={`inventory-status ${stockNumber(row.available) > 0 ? "is-in" : "is-out"}`}>{stockNumber(row.available) > 0 ? t.inStock : t.noStock}</span></td>
                   </tr>
                 )) : <tr><td colSpan="7" className="inventory-empty">{t.noBatches}</td></tr>}
@@ -1055,8 +1055,8 @@ export default function Inventory() {
                     <td><span className={`inventory-movement-type ${stockNumber(row.quantityIn) > 0 ? "is-in" : "is-out"}`}>{stockNumber(row.quantityIn) > 0 ? <ArrowDownToLine size={14} /> : <ArrowUpFromLine size={14} />}{t[movementLabelKey(row.referenceType)]}</span></td>
                     <td>{row.referenceId || "—"}</td>
                     <td>{row.batchNo || "—"}</td>
-                    <td className="inventory-in-number">{stockNumber(row.quantityIn) ? stockNumber(row.quantityIn).toLocaleString("en-US") : "—"}</td>
-                    <td className="inventory-out-number">{stockNumber(row.quantityOut) ? stockNumber(row.quantityOut).toLocaleString("en-US") : "—"}</td>
+                    <td className="inventory-in-number">{stockNumber(row.quantityIn) ? stockNumber(row.quantityIn).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</td>
+                    <td className="inventory-out-number">{stockNumber(row.quantityOut) ? stockNumber(row.quantityOut).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</td>
                   </tr>
                 )) : <tr><td colSpan="7" className="inventory-empty">{t.noMovements}</td></tr>}
               </tbody>

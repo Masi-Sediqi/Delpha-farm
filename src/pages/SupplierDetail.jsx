@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { compareSupplierLedgerEntries } from "../utils/supplierLedger";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -681,7 +682,7 @@ export default function SupplierDetail() {
               </label>
               <label>
                 <span><BadgeDollarSign size={15} />{t.amount}</span>
-                <input autoFocus type="number" lang="en" min="0" step="any" value={paymentForm.amount} onChange={(e) => setPaymentForm((prev) => ({ ...prev, amount: e.target.value }))} />
+                <DecimalInput autoFocus lang="en" min="0" value={paymentForm.amount} onChange={(e) => setPaymentForm((prev) => ({ ...prev, amount: e.target.value }))} />
               </label>
               <label>
                 <span><Wallet size={15} />{t.unit}</span>
@@ -738,7 +739,7 @@ export default function SupplierDetail() {
             <div><span><UserRound size={15} />{t.contact}</span><strong>{supplier.contactPerson || "—"}</strong></div>
             <div><span><Phone size={15} />{t.phone}</span><strong dir="ltr">{supplier.phone || "—"}</strong></div>
             <div><span><MapPin size={15} />{t.address}</span><strong>{supplier.address || "—"}</strong></div>
-            <div><span><Wallet size={15} />{t.openingBalance}</span><strong>{numeric(supplier.openingBalance).toLocaleString("en-US")} {currencyCode}</strong></div>
+            <div><span><Wallet size={15} />{t.openingBalance}</span><strong>{numeric(supplier.openingBalance).toLocaleString("en-US", { maximumFractionDigits: 2 })} {currencyCode}</strong></div>
             <div><span><FileText size={15} />{t.ledgerPage}</span><strong>{supplier.ledgerPage || "—"}</strong></div>
             <div className="notes"><span><FileText size={15} />{t.notes}</span><strong>{supplier.notes || "—"}</strong></div>
           </div>
@@ -827,7 +828,7 @@ export default function SupplierDetail() {
               </div>
               <table className="supplier-print-table">
                 <thead><tr><th>{t.date}</th><th>{t.reference}</th><th>{t.description}</th><th>{t.purchaseTotal}</th><th>{t.paidAtPurchase}</th><th>{t.remainingDebt}</th><th>{t.balance}</th></tr></thead>
-                <tbody>{ledger.map((entry)=><tr key={`print-${entry.id}`}><td>{formatDateTime(entry.date)}</td><td>{entry.reference||"—"}</td><td>{entry.description}</td><td>{entry.kind==="purchase"?`${numeric(entry.purchaseTotal).toLocaleString("en-US")} ${entry.currency}`:entry.debit?`${entry.debit.toLocaleString("en-US")} ${entry.currency}`:"—"}</td><td>{entry.kind==="purchase"?`${numeric(entry.paidAtPurchase).toLocaleString("en-US")} ${entry.currency}`:entry.credit?`${entry.credit.toLocaleString("en-US")} ${entry.currency}`:"—"}</td><td>{entry.kind==="purchase"?`${numeric(entry.remainingAmount).toLocaleString("en-US")} ${entry.currency}`:"—"}</td><td>{Math.abs(entry.balance).toLocaleString("en-US")} {entry.currency}</td></tr>)}</tbody>
+                <tbody>{ledger.map((entry)=><tr key={`print-${entry.id}`}><td>{formatDateTime(entry.date)}</td><td>{entry.reference||"—"}</td><td>{entry.description}</td><td>{entry.kind==="purchase"?`${numeric(entry.purchaseTotal).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${entry.currency}`:entry.debit?`${entry.debit.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${entry.currency}`:"—"}</td><td>{entry.kind==="purchase"?`${numeric(entry.paidAtPurchase).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${entry.currency}`:entry.credit?`${entry.credit.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${entry.currency}`:"—"}</td><td>{entry.kind==="purchase"?`${numeric(entry.remainingAmount).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${entry.currency}`:"—"}</td><td>{Math.abs(entry.balance).toLocaleString("en-US", { maximumFractionDigits: 2 })} {entry.currency}</td></tr>)}</tbody>
               </table>
               <div className="supplier-print-total"><span>{balanceLabel}</span><strong>{formatCurrencyMap(currentBalances, { absolute: true })}</strong></div>
             </>

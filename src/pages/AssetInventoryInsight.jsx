@@ -8,7 +8,7 @@ import {
 } from "../utils/assetInventoryInsights";
 import "./AssetInventory.css";
 
-const money = (value) => Number(value || 0).toLocaleString("en-US");
+const money = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 const insightConfig = {
   categories: {

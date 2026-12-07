@@ -158,7 +158,7 @@ function DashboardInsight() {
         </div>
 
         <div className="dashboard-insight-count">
-          <strong>{Number(countValue || 0).toLocaleString("en-US")}</strong>
+          <strong>{Number(countValue || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong>
           <span>{selected ? "Asset(s)" : specialView ? "Group(s)" : "Record(s)"}</span>
         </div>
       </section>
@@ -465,7 +465,7 @@ function groupTitle(insightType) {
 }
 
 function number(value) {
-  return Number(value || 0).toLocaleString("en-US");
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 export default DashboardInsight;

@@ -604,10 +604,10 @@ const openEditModal = (index) => {
       <div className="tower-stats">
         <button type="button" className="tower-stat-card tower-stat-button tower-wide-stat" onClick={() => navigate("/tower-assets/insights/categories")}>
           <span>Total Assets</span>
-          <strong>{categoryAssetTotal.toLocaleString("en-US")}</strong>
+          <strong>{categoryAssetTotal.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong>
           <div className="tower-category-mini-list">
             {towerInsights.categoryGroups.slice(0, 5).map((group) => (
-              <p key={group.category}><b>{group.category}</b> {sumTowerRows(group.rows).toLocaleString("en-US")}</p>
+              <p key={group.category}><b>{group.category}</b> {sumTowerRows(group.rows).toLocaleString("en-US", { maximumFractionDigits: 2 })}</p>
             ))}
             {towerInsights.categoryGroups.length > 5 && (
               <p>+ {towerInsights.categoryGroups.length - 5} more categories</p>
@@ -623,25 +623,25 @@ const openEditModal = (index) => {
 
         <button type="button" className="tower-stat-card tower-stat-button" onClick={() => navigate("/tower-assets/insights/incoming")}>
           <span>Transfers To Towers</span>
-          <strong>{incomingTransferTotal.toLocaleString("en-US")}</strong>
+          <strong>{incomingTransferTotal.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong>
           <p>Assets transferred into towers</p>
         </button>
 
         <button type="button" className="tower-stat-card tower-stat-button" onClick={() => navigate("/tower-assets/insights/outgoing")}>
           <span>Transfers From Towers</span>
-          <strong>{outgoingTransferTotal.toLocaleString("en-US")}</strong>
+          <strong>{outgoingTransferTotal.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong>
           <p>Assets sent from towers to other places</p>
         </button>
 
         <button type="button" className="tower-stat-card tower-stat-button" onClick={() => navigate("/tower-assets/insights/wasted")}>
           <span>Wasted Tower Assets</span>
-          <strong>{wastedTowerAssetTotal.toLocaleString("en-US")}</strong>
+          <strong>{wastedTowerAssetTotal.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong>
           <p>Wasted, damaged, or lost from towers</p>
         </button>
 
         <button type="button" className="tower-stat-card tower-stat-button" onClick={() => navigate("/tower-assets/insights/repair")}>
           <span>Tower Assets In Repair</span>
-          <strong>{repairTowerAssetTotal.toLocaleString("en-US")}</strong>
+          <strong>{repairTowerAssetTotal.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong>
           <p>Repair and maintenance assets</p>
         </button>
       </div>

@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { Link, useParams } from "react-router-dom";
 import { useMemo, useState } from "react";
 import { Eye, MoreVertical, Pencil, Trash2 } from "lucide-react";
@@ -18,7 +19,7 @@ import ShamsiDateInput from "../components/ShamsiDateInput";
 const today = () => todayDateValue();
 
 function money(value) {
-  return Number(value || 0).toLocaleString("en-US");
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 function AssetInsightDetails() {
@@ -718,8 +719,8 @@ function AssetInsightDetails() {
 
                 <label>
                   Amount
-                  <input
-                    type="number" lang="en"
+                  <DecimalInput
+                    lang="en"
                     min="0"
                     value={editRow.amount || ""}
                     onChange={(event) =>

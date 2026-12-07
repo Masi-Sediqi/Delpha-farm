@@ -1,5 +1,5 @@
 export const number = (value) => Number(value || 0);
-export const money = (value) => number(value).toLocaleString("en-US");
+export const money = (value) => number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 export const toDateValue = (date) => {
   const year = date.getFullYear();

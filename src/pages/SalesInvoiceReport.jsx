@@ -1,6 +1,14 @@
+import { saleInvoicePrintTime } from "../utils/saleInvoicePrintTime";
 import "./SalesInvoiceReport.css";
 
-const amount = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 3 });
+const amount = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+const formatGregorianDate = (value) => {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+  if (!parts) return value || "—";
+  const [, year, month, day] = parts;
+  return `${month}/${day}/${year}`;
+};
 
 export default function SalesInvoiceReport({ rows, sales, customers, company, showBatchNumbers = false, previousBalance }) {
   const bills = new Map();
@@ -12,6 +20,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
   const customersById = new Map(customers.map(customer => [String(customer.id), customer]));
   if (!bills.size) return <p className="empty-report">برای این فیلتر ریکاردی یافت نشد.</p>;
 
+  const printTime = saleInvoicePrintTime();
   return <div className="sales-invoice-documents">
     {[...bills].map(([id, lines]) => {
       const sale = salesById.get(id);
@@ -24,7 +33,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
       // The account balance is signed: positive means debt, negative means customer credit.
       // Report batches without a historical balance keep their invoice-only balance.
       const closingBalance = previousBalance != null && sale?.paidAmount != null
-        ? Number((Number(previousBalance) + total - Number(sale.paidAmount)).toFixed(3))
+        ? Number((Number(previousBalance) + total - Number(sale.paidAmount)).toFixed(2))
         : sale?.remainingAmount;
       const cartons = lines.reduce((sum, line) => sum + line.cartons, 0);
       const currency = first.billCurrency === "AFN" ? "افغانی" : first.billCurrency;
@@ -47,7 +56,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
           <dl>
             <div><dt>نمبر بل:</dt><dd>{first.invoiceNumber}</dd></div>
             <div><dt>تاریخ - ش:</dt><dd>{first.dateS}</dd></div>
-            <div><dt>تاریخ - م:</dt><dd>{first.dateM || "—"}</dd></div>
+            <div><dt>تاریخ - م:</dt><dd><bdi dir="ltr">{formatGregorianDate(first.dateM)}</bdi></dd></div>
           </dl>
         </div>
         <table>
@@ -62,8 +71,12 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
           </tr>)}</tbody>
         </table>
         <div className="sales-invoice-summary">
-          <div><div>مجموع کارتن: <bdi>{amount(cartons)}</bdi></div>{sale?.notes && <p>ملاحظات این بل: {sale.notes}</p>}</div>
+          <div>
+            <div>تاریخ و زمان چاپ: <bdi dir="ltr" data-sale-invoice-print-time>{printTime}</bdi></div>
+            {sale?.notes && <p>ملاحظات این بل: {sale.notes}</p>}
+          </div>
           <dl>
+            <div><dt>مجموع کارتن:</dt><dd>{amount(cartons)}</dd></div>
             <div><dt>مجموع ناخالص {currency}:</dt><dd className="sales-invoice-gross">{amount(gross)}</dd></div>
             <div><dt>مجموع تخفیف:</dt><dd>{amount(discount)}</dd></div>
             <div><dt>مجموع خالص:</dt><dd>{amount(total)}</dd></div>

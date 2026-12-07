@@ -248,7 +248,12 @@ const cleanNumberInput = (value) => {
   const [head, ...tail] = normalized.replace(/[^\d.]/g, "").split(".");
   return tail.length ? `${head}.${tail.join("")}` : head;
 };
+const cleanDecimalInput = (value) => cleanNumberInput(value).replace(/(\.\d{2})\d+$/, "$1");
 const num = (value) => Math.max(Number(cleanNumberInput(value) || 0), 0);
+const displayDecimalInput = (value) => {
+  const text = cleanNumberInput(value);
+  return /\.\d{3,}$/.test(text) ? Number(Number(text).toFixed(2)).toString() : text;
+};
 const money = (value) => num(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const plainAmount = (value) => num(value).toFixed(2);
 const positiveUnitCount = (value) => Math.max(Number(value || 1) || 1, 1);
@@ -672,7 +677,7 @@ function PurchaseNew() {
   };
 
   const updateItem = (lineId, key, value) => {
-    setItems((current) => current.map((row) => String(row.lineId) === String(lineId) ? { ...row, [key]: cleanNumberInput(value) } : row));
+    setItems((current) => current.map((row) => String(row.lineId) === String(lineId) ? { ...row, [key]: cleanDecimalInput(value) } : row));
   };
 
   const updateItemField = (lineId, fields) => {
@@ -682,7 +687,7 @@ function PurchaseNew() {
   const updateLineQuantity = (lineId, value, unit) => {
     setItems((current) => current.map((row) => {
       if (String(row.lineId) !== String(lineId)) return row;
-      const quantity = cleanNumberInput(value);
+      const quantity = cleanDecimalInput(value);
       const pieces = unit === "piece" ? quantity : num(quantity) * row.cartonUnitsPerUnit;
       const cartonQuantity = unit === "carton" || quantity === "" ? quantity : num(pieces) / row.cartonUnitsPerUnit;
       return { ...row, cartonQuantity, receivedQuantity: pieces, quantity: pieces };
@@ -1025,8 +1030,8 @@ function PurchaseNew() {
                         inputMode="decimal"
                         dir="ltr"
                         min="0"
-                        step="any"
-                        value={row.cartonQuantity}
+                        step="0.01"
+                        value={displayDecimalInput(row.cartonQuantity)}
                         onFocus={(e) => e.target.select()}
                         onChange={(e) => updateLineQuantity(row.lineId, e.target.value, "carton")}
                       />
@@ -1038,7 +1043,7 @@ function PurchaseNew() {
                         type="text"
                         inputMode="decimal"
                         dir="ltr"
-                        value={row.receivedQuantity}
+                        value={displayDecimalInput(row.receivedQuantity)}
                         onFocus={(e) => e.target.select()}
                         onChange={(e) => updateLineQuantity(row.lineId, e.target.value, "piece")}
                       />
@@ -1051,7 +1056,7 @@ function PurchaseNew() {
                         dir="ltr"
                         min="0"
                         step="0.01"
-                        value={row.purchasePrice}
+                        value={displayDecimalInput(row.purchasePrice)}
                         onFocus={(e) => e.target.select()}
                         onChange={(e) => updateItem(row.lineId, "purchasePrice", e.target.value)}
                       />
@@ -1062,7 +1067,7 @@ function PurchaseNew() {
                         type="text"
                         inputMode="decimal"
                         dir="ltr"
-                        value={row.salePrice ?? ""}
+                        value={displayDecimalInput(row.salePrice ?? "")}
                         onFocus={(e) => e.target.select()}
                         onChange={(e) => updateItem(row.lineId, "salePrice", e.target.value)}
                       />
@@ -1161,7 +1166,7 @@ function PurchaseNew() {
               <section className="purchase-side-card purchase-summary-card purchase-summary-inline">
                 <div className="purchase-side-title"><ShoppingCart size={17} /><strong>{t.grandTotal}</strong></div>
                 <div className="purchase-summary-grid">
-                  <div className="purchase-summary-row"><span>{t.itemCount}</span><strong>{items.length.toLocaleString("en-US")}</strong></div>
+                  <div className="purchase-summary-row"><span>{t.itemCount}</span><strong>{items.length.toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></div>
                   <div className="purchase-summary-row"><span>{t.subtotal}</span><strong>{money(subtotal)} {currency}</strong></div>
                   {num(shippingCost) > 0 && (
                     <div className="purchase-summary-row"><span>{t.shippingCost}</span><strong>{money(shippingCost)} {currency}</strong></div>
@@ -1187,9 +1192,9 @@ function PurchaseNew() {
                     min="0"
                     max={grandTotal}
                     step="0.01"
-                    value={paymentStatus === "debt" ? paidAmount : plainAmount(grandTotal)}
+                    value={paymentStatus === "debt" ? displayDecimalInput(paidAmount) : plainAmount(grandTotal)}
                     disabled={paymentStatus !== "debt"}
-                    onChange={(e) => setPaidAmount(cleanNumberInput(e.target.value))}
+                    onChange={(e) => setPaidAmount(cleanDecimalInput(e.target.value))}
                   />
                 </label>
                 <div className="purchase-payment-record"><span>{t.paid}</span><strong>{paymentStatus === "paid" ? t.paidFull : `${money(paid)} ${currency}`}</strong></div>

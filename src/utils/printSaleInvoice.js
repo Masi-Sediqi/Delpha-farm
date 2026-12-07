@@ -1,3 +1,4 @@
+import { stampSaleInvoicePrintTime } from "./saleInvoicePrintTime";
 import invoiceStyles from "../pages/SalesInvoiceReport.css?raw";
 
 export async function printSaleInvoice(invoice, title) {
@@ -27,7 +28,9 @@ export async function printSaleInvoice(invoice, title) {
       }
     `;
     printDocument.head.append(styles);
-    printDocument.body.append(printDocument.importNode(invoice, true));
+    const printCopy = printDocument.importNode(invoice, true);
+    stampSaleInvoicePrintTime(printCopy);
+    printDocument.body.append(printCopy);
     await printDocument.fonts.ready;
 
     printWindow.addEventListener("afterprint", () => frame.remove(), { once: true });

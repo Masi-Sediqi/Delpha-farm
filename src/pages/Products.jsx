@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { useSearchResultReset } from "../hooks/useSearchResultReset";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -840,8 +841,8 @@ function Products() {
                   <td>{t[productUnitOptions.find((option) => option.value === (product.productUnit || "piece"))?.labelKey] || product.productUnit || t.unitPiece}</td>
                   <td>{countryLabel(product)}</td>
                   <td>{product.manufacturerName || product.companyName || "—"}</td>
-                  <td>{Number(product.salePrice || 0).toLocaleString("en-US")}</td>
-                  <td>{Number(product.purchasePrice || 0).toLocaleString("en-US")}</td>
+                  <td>{Number(product.salePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                  <td>{Number(product.purchasePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
                   <td>
                     <div className="sales-product-row-actions">
                       <button type="button" onClick={(event) => { event.stopPropagation(); openEdit(product); }} title={t.edit}><Edit3 size={15} /></button>
@@ -906,7 +907,7 @@ function Products() {
                         </label>
                         <label className="sales-product-field">
                           <span>{t.purchasePrice}</span>
-                          <input type="number" lang="en" min="0" step="any" name="purchasePrice" value={item.purchasePrice} onChange={(event) => updateBatchForm(index, event)} placeholder={t.pricePlaceholder} />
+                          <DecimalInput lang="en" min="0" name="purchasePrice" value={item.purchasePrice} onChange={(event) => updateBatchForm(index, event)} placeholder={t.pricePlaceholder} />
                         </label>
                         <label className="sales-product-field">
                           <span>{t.currency}</span>
@@ -916,7 +917,7 @@ function Products() {
                         </label>
                         <label className="sales-product-field">
                           <span>{t.salePrice}</span>
-                          <input type="number" lang="en" min="0" step="any" name="salePrice" value={item.salePrice} onChange={(event) => updateBatchForm(index, event)} placeholder={t.pricePlaceholder} />
+                          <DecimalInput lang="en" min="0" name="salePrice" value={item.salePrice} onChange={(event) => updateBatchForm(index, event)} placeholder={t.pricePlaceholder} />
                         </label>
                       </div>
                     </section>

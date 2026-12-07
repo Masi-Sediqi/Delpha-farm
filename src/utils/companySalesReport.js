@@ -36,7 +36,7 @@ export async function companySalesWorkbook(ExcelJS, groups, showBatchNumbers = f
     for(let r=2;r<=g.rows.length+2;r++) for(let c=1;c<=headers.length;c++){
       const cell=ws.getCell(r,c);cell.border=border;cell.font={name:'Arial',size:12,bold:true,color:{argb:'FF15345B'}};
       cell.alignment={horizontal:c===2&&r>2?'right':'center',vertical:'middle',wrapText:true,readingOrder:c===2?'rtl':'ltr'};
-      if(r===2)cell.fill=fill; else if(c>=3 && c<=5)cell.numFmt=c===3?'0.###':c===4?'0.000':'0.00';
+      if(r===2)cell.fill=fill; else if(c>=3 && c<=5)cell.numFmt=c===5?'0.00':'0.##';
     }
     const last=g.rows.length+3;ws.mergeCells(last,1,last,4);ws.getCell(last,1).value='مبلغ مجموعی فروشات';
     ws.getCell(last,5).value=g.rows.length?{formula:`SUM(E3:E${last-1})`,result:g.total}:0;

@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useJsonCollection } from "../hooks/useJsonCollection";
@@ -7,7 +8,7 @@ import "./CustomerDetails.css";
 import ShamsiDateInput from "../components/ShamsiDateInput";
 
 function money(value) {
-  return Number(value || 0).toLocaleString("en-US");
+  return Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 function getPaymentDirection(payment) {
@@ -1754,8 +1755,8 @@ const saveCustomerPayment = async (event) => {
 
                         <label className="customer-buyback-price-field">
                           <span>Purchase Price</span>
-                        <input
-                          type="number" lang="en"
+                        <DecimalInput
+                          lang="en"
                           min="0"
                           value={
                             buybackForm.purchasePrices[id] ??
@@ -1794,8 +1795,8 @@ const saveCustomerPayment = async (event) => {
 
                 <label className="customer-buyback-field">
                   Paid Amount
-                  <input
-                    type="number" lang="en"
+                  <DecimalInput
+                    lang="en"
                     min="0"
                     max={buybackTotal}
                     value={buybackForm.paidAmount}
@@ -1884,8 +1885,8 @@ const saveCustomerPayment = async (event) => {
 
                 <div>
                   <label>Package Price</label>
-                  <input
-                    type="number" lang="en"
+                  <DecimalInput
+                    lang="en"
                     min="0"
                     name="packagePrice"
                     value={editPackageForm.packagePrice}
@@ -1895,8 +1896,8 @@ const saveCustomerPayment = async (event) => {
 
                 <div>
                   <label>Paid Amount</label>
-                  <input
-                    type="number" lang="en"
+                  <DecimalInput
+                    lang="en"
                     min="0"
                     name="paidAmount"
                     value={editPackageForm.paidAmount}
@@ -2010,8 +2011,8 @@ const saveCustomerPayment = async (event) => {
 
                 <div>
                   <label>Amount</label>
-                  <input
-                    type="number" lang="en"
+                  <DecimalInput
+                    lang="en"
                     min="1"
                     name="amount"
                     value={paymentForm.amount}

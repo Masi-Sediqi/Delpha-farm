@@ -1,3 +1,4 @@
+import DecimalInput from "../components/DecimalInput";
 import { useMemo, useState } from "react";
 import { useJsonCollection } from "../hooks/useJsonCollection";
 import { notify } from "../utils/notify";
@@ -5,7 +6,7 @@ import { formatDateTime, todayDateValue } from "../utils/afghanDate";
 import "./Repair.css";
 import ShamsiDateInput from "../components/ShamsiDateInput";
 
-const money = (value) => Number(value || 0).toLocaleString("en-US");
+const money = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const keyOf = (value) => String(value || "");
 
 const emptyResultForm = {
@@ -727,8 +728,8 @@ export default function Repair() {
 
                 <label>
                   Repair Cost
-                  <input
-                    type="number" lang="en"
+                  <DecimalInput
+                    lang="en"
                     min="0"
                     value={resultForm.repairCost}
                     onChange={(event) => setResultForm((previous) => ({ ...previous, repairCost: event.target.value }))}
@@ -794,8 +795,8 @@ export default function Repair() {
 
                     <label>
                       Deposit Amount
-                      <input
-                        type="number" lang="en"
+                      <DecimalInput
+                        lang="en"
                         min="0"
                         value={resultForm.depositAmount}
                         onChange={(event) => setResultForm((previous) => ({ ...previous, depositAmount: event.target.value }))}
