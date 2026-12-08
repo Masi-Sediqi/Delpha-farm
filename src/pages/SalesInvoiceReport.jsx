@@ -7,7 +7,7 @@ const formatGregorianDate = (value) => {
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
   if (!parts) return value || "—";
   const [, year, month, day] = parts;
-  return `${month}/${day}/${year}`;
+  return `${day}/${month}/${year}`;
 };
 
 export default function SalesInvoiceReport({ rows, sales, customers, company, showBatchNumbers = false, previousBalance }) {
@@ -69,6 +69,13 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
             <td>{amount(line.unitPrice)}</td><td>{amount(line.discountPercent)}</td><td>{amount(line.totalPrice)}</td>
             {showBatchNumbers && <><td><bdi className="sales-invoice-batch-value">{line.saleBatchNumber || "—"}</bdi></td><td><bdi>{line.productionDate || "—"}</bdi></td><td><bdi>{line.expiryDate || "—"}</bdi></td></>}
           </tr>)}</tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={3}></td>
+              <td>مجموع کارتن: <bdi>{amount(cartons)}</bdi></td>
+              <td colSpan={showBatchNumbers ? 7 : 4}></td>
+            </tr>
+          </tfoot>
         </table>
         <div className="sales-invoice-summary">
           <div>
@@ -76,7 +83,6 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
             {sale?.notes && <p>ملاحظات این بل: {sale.notes}</p>}
           </div>
           <dl>
-            <div><dt>مجموع کارتن:</dt><dd>{amount(cartons)}</dd></div>
             <div><dt>مجموع ناخالص {currency}:</dt><dd className="sales-invoice-gross">{amount(gross)}</dd></div>
             <div><dt>مجموع تخفیف:</dt><dd>{amount(discount)}</dd></div>
             <div><dt>مجموع خالص:</dt><dd>{amount(total)}</dd></div>

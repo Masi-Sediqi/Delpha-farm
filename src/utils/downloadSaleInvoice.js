@@ -43,6 +43,7 @@ export async function downloadSaleInvoice(invoice, filename) {
       if (position < start || position >= end) row.remove();
     });
     if (index < pages.length - 1) {
+      page.querySelector("tfoot")?.remove();
       page.querySelector(".sales-invoice-summary").remove();
       page.querySelector("footer").remove();
     }

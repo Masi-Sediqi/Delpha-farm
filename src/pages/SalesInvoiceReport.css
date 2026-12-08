@@ -25,6 +25,8 @@
 .sales-invoice-document table td { border: 1px dotted #aaa; }
 .sales-invoice-batch-value { font-size: 9px; }
 .sales-invoice-document table tr { break-inside: avoid; }
+.sales-invoice-document tfoot { display: table-row-group; }
+.sales-invoice-document table tfoot td { border: 0; border-top: 1px solid #222; }
 .sales-invoice-summary { align-items: start; margin-top: 4px; }
 .sales-invoice-summary dl { min-width: 180px; }
 .sales-invoice-gross { background: #d4e2b9; }
@@ -54,7 +56,7 @@
 .sales-invoice-document.sales-invoice-pdf-page { box-sizing: border-box; max-width: 100%; }
 
 /* Product name only: right-align in both invoice layouts and PDF clones. */
-.sales-invoice-document table :is(th,td):nth-child(2) {
+.sales-invoice-document table :is(thead, tbody) :is(th,td):nth-child(2) {
   direction: rtl;
   text-align: right !important;
   padding-right: 6px;
