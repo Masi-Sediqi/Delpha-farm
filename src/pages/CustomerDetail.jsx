@@ -871,7 +871,7 @@ export default function CustomerDetail() {
                 <h3>{language === "fa" ? "تفصیل صورت حساب طلبات" : t.transactions}</h3>
               </header>
               <div className="customer-ledger-document-meta">
-                <div><strong>{t.customerName}: <bdi>{customerName}</bdi></strong><div>{fullAddress}</div></div>
+                <div><strong>{t.customerName}: <bdi>{customerName}</bdi></strong><div>{t.address}: {fullAddress === "—" ? "دارلمان" : fullAddress}</div></div>
               </div>
               {[...new Set(ledger.length ? ledger.map(entry => entry.currency) : [currencyCode])].map(currency => {
                 const entries = ledger.filter(entry => entry.currency === currency);
