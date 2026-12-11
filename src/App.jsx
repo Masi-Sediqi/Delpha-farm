@@ -741,7 +741,7 @@ function App() {
               <Route path="/customer-detail/:customerId" element={protect("customers", <CustomerDetail />, "details")} />
               <Route path="/sales-register" element={protect("sales", <SalesRegister currentUser={currentUser} />)} />
               <Route path="/sales" element={protect("sales", <SalesRegister currentUser={currentUser} />)} />
-              <Route path="/sales/new" element={protect("sales", <SaleNew />, "create")} />
+              <Route path="/sales/new" element={protect("sales", <SaleNew currentUser={currentUser} />, "create")} />
               <Route path="/sales/:saleId/edit" element={protect("sales", <SaleNew />, "edit")} />
               <Route path="/receivables" element={protect("receivables", <Receivables />)} />
               <Route path="/receivables/payments/:batchId/print" element={protect("receivables", <PrintReceivablesBatch />, "print")} />

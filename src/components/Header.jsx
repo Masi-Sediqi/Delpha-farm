@@ -15,6 +15,8 @@ import {
   Sun,
   Trash2,
   User,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useJsonCollection } from "../hooks/useJsonCollection";
@@ -218,6 +220,72 @@ function HeaderActions({ currentUser, onLogout, compact = false }) {
   </div>;
 }
 
+function InternetStatus({ language }) {
+  const [online, setOnline] = useState(false);
+  useEffect(() => {
+    let active;
+    let timer;
+    const sync = async () => {
+      clearTimeout(timer);
+      active?.abort();
+      active = undefined;
+      if (!navigator.onLine) {
+        setOnline(false);
+        return;
+      }
+      if (document.hidden) return;
+      const controller = new AbortController();
+      active = controller;
+      const timeout = setTimeout(() => controller.abort(), 2500);
+      let reachable = false;
+      try {
+        const options = {
+          mode: "no-cors", cache: "no-store", credentials: "omit",
+          // Browsers require the default redirect mode for no-cors requests.
+          referrerPolicy: "no-referrer", signal: controller.signal,
+        };
+        await Promise.any([
+          fetch("https://www.gstatic.com/generate_204", options),
+          fetch("https://cp.cloudflare.com/generate_204", options),
+        ]);
+        reachable = true;
+      } catch {
+        // Both probes failed or timed out.
+      } finally {
+        clearTimeout(timeout);
+        controller.abort();
+      }
+      if (active !== controller || document.hidden || !navigator.onLine) return;
+      setOnline(reachable);
+      timer = setTimeout(sync, 3000);
+    };
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    window.addEventListener("pageshow", sync);
+    sync();
+    return () => {
+      clearTimeout(timer);
+      active?.abort();
+      active = undefined;
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+      window.removeEventListener("pageshow", sync);
+    };
+  }, []);
+  const messages = {
+    fa: ["انترنت قطع است", "انترنت وصل است"],
+    ps: ["انټرنېټ پرې دی", "انټرنېټ وصل دی"],
+    en: ["Offline", "Online"],
+  };
+  const label = (messages[language] || messages.en)[Number(online)];
+  const Icon = online ? Wifi : WifiOff;
+  return <span className="internet-status" data-online={online} role="status" aria-label={label} title={label}>
+    <Icon size={22} aria-hidden="true" />
+  </span>;
+}
+
 function Header({ currentUser, onLogout }) {
   const navigate = useNavigate();
   const ref = useRef(null);
@@ -249,6 +317,8 @@ function Header({ currentUser, onLogout }) {
   const fullResults = () => { if (query.trim().length >= 1) { setOpen(false); navigate(`/search-results?q=${encodeURIComponent(query.trim())}`); } };
 
   return <header className="topbar">
+    <div className="header-search-group">
+    <InternetStatus language={language} />
     <div className="header-search global-search" ref={ref}>
       <button type="button" className="global-search-submit" onClick={fullResults}><Search size={17}/></button>
       <input placeholder={t.search} value={query} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); fullResults(); } }}/>
@@ -259,6 +329,7 @@ function Header({ currentUser, onLogout }) {
         {results.map((row) => <button type="button" key={row.key} className="global-search-result" onClick={() => openResult(row)}><span>{t.types[row.type] || row.type}</span><strong>{row.title}</strong><em>{row.subtitle}</em><div>{row.details.slice(0, 4).map((detail) => <small key={detail}>{detail}</small>)}</div></button>)}
         {!results.length && <div className="global-search-empty">{t.noResult}</div>}
       </div>}
+    </div>
     </div>
     <HeaderActions currentUser={currentUser} onLogout={onLogout}/>
   </header>;

@@ -675,7 +675,6 @@ export default function SalesRegister({ currentUser }) {
       <div className="sales-register-header">
         <div><h1>{t.title}</h1><p>{t.subtitle}</p></div>
         <div className="sales-register-header-actions">
-          <button type="button" className="sales-register-secondary" onClick={() => navigate("/sale-returns")}><Undo2 size={18} />{t.saleReturns}</button>
           <button type="button" className="sales-register-primary" onClick={() => navigate("/sales/new")}><ShoppingBag size={18} />{t.newSale}</button>
         </div>
       </div>

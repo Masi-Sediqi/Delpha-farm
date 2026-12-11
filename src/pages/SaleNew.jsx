@@ -298,7 +298,7 @@ const text = {
   },
 };
 
-function SaleNew() {
+function SaleNew({ currentUser }) {
   const navigate = useNavigate();
   const { saleId } = useParams();
   const isEditMode = Boolean(saleId);
@@ -960,6 +960,9 @@ function SaleNew() {
     const customer = customers.find((row) => String(row.id) === String(customerId));
     const sale = {
       ...editingSale,
+      ...(!isEditMode && {
+        registeredBy: currentUser?.fullName?.trim() || currentUser?.username || currentUser?.email || "—",
+      }),
       id: recordId,
       customerId,
       customerName: customer?.fullName || customer?.companyName || "",

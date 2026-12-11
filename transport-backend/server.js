@@ -520,7 +520,7 @@ const collectionPermissions = Object.freeze({
   customerPackages: "customers", customerDevices: "customers",
   purchases: "purchasing", purchaseItems: "purchasing", supplierPurchases: "purchasing",
   salesRegister: "sales", transactions: "sales",
-  stockMovements: "inventory", inventory: "inventory",
+  stockMovements: "inventory", inventory: "inventory", expiryMarks: "inventory",
   supplierPayments: "payables", supplierPaymentBatches: "payables",
   customerPayments: "receivables", customerPaymentBatches: "receivables",
   purchaseReturns: "purchasing", purchaseReturnItems: "purchasing",

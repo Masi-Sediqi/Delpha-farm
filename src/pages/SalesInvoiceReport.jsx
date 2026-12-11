@@ -35,7 +35,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
       const closingBalance = previousBalance != null && sale?.paidAmount != null
         ? Number((Number(previousBalance) + total - Number(sale.paidAmount)).toFixed(2))
         : sale?.remainingAmount;
-      const cartons = lines.reduce((sum, line) => sum + line.cartons, 0);
+      const cartons = lines.reduce((sum, line) => line.cartons >= 1 ? sum + line.cartons : sum, 0);
       const currency = first.billCurrency === "AFN" ? "افغانی" : first.billCurrency;
       return <article className="sales-invoice-document" key={id} dir="rtl">
         <header>
@@ -48,8 +48,6 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
         </header>
         <div className="sales-invoice-meta">
           <div className="sales-invoice-customer">
-            <div>تعداد اقلام: <bdi>{lines.length}</bdi></div>
-            <div>شماره مسلسل: <bdi>{sale?.systemBillNumber || sale?.systemBillNo || "—"}</bdi></div>
             <div className="sales-invoice-customer-name">اسم مشتری: <strong>{first.party}</strong></div>
             <div>آدرس: {customer?.address || sale?.customerAddress || "—"}</div>
           </div>
@@ -71,7 +69,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
           </tr>)}</tbody>
           <tfoot>
             <tr>
-              <td colSpan={3}></td>
+              <td colSpan={3} style={{ textAlign: "right" }}>تعداد اقلام: <bdi>{lines.length}</bdi></td>
               <td>مجموع کارتن: <bdi>{amount(cartons)}</bdi></td>
               <td colSpan={showBatchNumbers ? 7 : 4}></td>
             </tr>

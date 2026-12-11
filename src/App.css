@@ -9618,3 +9618,34 @@ body[data-theme="soft-green"] button:focus-visible {outline:2px solid #14785e;ou
 body .search-record-flash, body .search-record-flash > td { background:#fff0aa !important; color:#172033 !important; }
 body .search-record-flash { outline:2px solid #b7791f; outline-offset:-2px; }
 body[data-theme="simple-dark"] .search-record-flash, body[data-theme="simple-dark"] .search-record-flash > td { background:#65521d !important; color:#fff9e6 !important; }
+
+.topbar .header-search-group {
+  display: flex;
+  align-items: center;
+  direction: ltr;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  max-width: 512px;
+}
+.app[data-direction] .main > .topbar .header-search-group .header-search {
+  min-width: 0 !important;
+}
+.topbar .internet-status {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #fee2e2;
+  color: #dc2626;
+}
+.topbar .internet-status[data-online="true"] {
+  background: #dcfce7;
+  color: #15803d;
+}
+@media (min-width: 1100px) {
+  .app[data-direction] .main > .topbar {
+    grid-template-columns: minmax(280px, 512px) minmax(0, 1fr) auto !important;
+  }
+}
