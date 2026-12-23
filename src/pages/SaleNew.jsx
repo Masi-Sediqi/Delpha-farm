@@ -8,9 +8,10 @@ import { productPurchaseCostSnapshot, salePurchaseCostSnapshot } from "../utils/
 import { assignSaleLineBatches } from "../utils/saleLineBatches";
 import { productPricePerPiece, pieceLineAmount } from "../utils/piecePricing";
 import { accountCurrency, partyAccountRows } from "../utils/partyAccounts";
-import { writeAtomicFinanceBatch } from "../utils/browserStorage";
+import { saveSaleRecord } from "../utils/browserStorage";
 import CustomersRegistry from "./CustomersRegistry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -136,6 +137,7 @@ const text = {
     maxStock: "Maximum available stock",
     customerSaved: "Customer added successfully.",
     saved: "Sale saved successfully.",
+    saleConflict: "The sale was not saved. Sales or stock records changed. Wait a few seconds, then try saving again.",
     updated: "Sale updated successfully.",
     notFound: "Sale record not found.",
     nameRequired: "Enter customer name.",
@@ -213,6 +215,7 @@ const text = {
     maxStock: "حداکثر موجودی قابل فروش",
     customerSaved: "مشتری با موفقیت اضافه شد.",
     saved: "فروش با موفقیت ذخیره شد.",
+    saleConflict: "بل ذخیره نشد. اطلاعات فروشات یا موجودی گدام تغییر کرده است. چند ثانیه صبر کنید و دوباره ذخیره کنید.",
     updated: "فروش با موفقیت ویرایش شد.",
     notFound: "ریکارد فروش پیدا نشد.",
     nameRequired: "نام مشتری را وارد کنید.",
@@ -290,6 +293,7 @@ const text = {
     maxStock: "د پلور اعظمي موجودي",
     customerSaved: "پېرودونکی په بریالیتوب اضافه شو.",
     saved: "خرڅلاو په بریالیتوب ذخیره شو.",
+    saleConflict: "بل خوندي نه شو. د خرڅلاو یا ګدام معلومات بدل شوي دي. څو ثانیې صبر وکړئ او بیا یې خوندي کړئ.",
     updated: "خرڅلاو په بریالیتوب سم شو.",
     notFound: "د خرڅلاو ریکارډ ونه موندل شو.",
     nameRequired: "د پېرودونکي نوم ولیکئ.",
@@ -303,7 +307,7 @@ function SaleNew({ currentUser }) {
   const { saleId } = useParams();
   const isEditMode = Boolean(saleId);
   const [language, setLanguage] = useState(() => localStorage.getItem(languageKey) || "en");
-  const [sales, setSales] = useJsonCollection("salesRegister");
+  const [sales, , reloadSales] = useJsonCollection("salesRegister");
   const [customers] = useJsonCollection("customerRegistry");
   const [saleReturns] = useJsonCollection("saleReturns");
   const [customerPayments] = useJsonCollection("customerPayments");
@@ -311,7 +315,7 @@ function SaleNew({ currentUser }) {
   const [products] = useJsonCollection("products");
   const [productGroups] = useJsonCollection("productGroups");
   const [productCountries] = useJsonCollection("countries");
-  const [stockMovements, setStockMovements] = useJsonCollection("stockMovements");
+  const [stockMovements, , reloadStockMovements] = useJsonCollection("stockMovements");
   const [settings] = useJsonCollection("settings");
 
   const [customerId, setCustomerId] = useState("");
@@ -334,6 +338,7 @@ function SaleNew({ currentUser }) {
   const approvedLosses = useRef(new Set());
   const saleSaveInProgress = useRef(false);
   const [savingSale, setSavingSale] = useState(false);
+  const [submittingSale, setSubmittingSale] = useState(false);
   const pendingLossWarning = useRef(null);
   const resultButtonRefs = useRef(new Map());
   const customerSelectRef = useRef(null);
@@ -961,6 +966,7 @@ function SaleNew({ currentUser }) {
     const sale = {
       ...editingSale,
       ...(!isEditMode && {
+        registeredById: currentUser?.id,
         registeredBy: currentUser?.fullName?.trim() || currentUser?.username || currentUser?.email || "—",
       }),
       id: recordId,
@@ -1026,18 +1032,32 @@ function SaleNew({ currentUser }) {
     });
 
     try {
-      await writeAtomicFinanceBatch({
-        salesRegister: nextSales,
-        stockMovements: replaceReferenceMovements(stockMovements, "sale", recordId, saleMovements),
+      setSubmittingSale(true);
+      await saveSaleRecord({
+        sale,
+        movements: saleMovements,
+        editing: isEditMode,
+        sales,
+        stock: stockMovements,
+        nextSales,
+        nextStock: replaceReferenceMovements(stockMovements, "sale", recordId, saleMovements),
       });
     } catch (error) {
-      notify(error.message || "Unable to save sale transaction.", "error");
+      const conflict = error.message === "Concurrent change. Reload before saving."
+        || error.message === "اطلاعات تغییر کرده است. دوباره اقدام کنید.";
+      if (conflict) notify(t.saleConflict, "warning");
+      else notify(error.message || "Unable to save sale transaction.", "error");
+      void Promise.all([reloadSales(), reloadStockMovements()]);
       return;
     }
     releaseNavigationLock();
     notify(isEditMode ? t.updated : t.saved, "success");
     navigate("/sales-register");
-    } finally { saleSaveInProgress.current = false; setSavingSale(false); }
+    } finally {
+      saleSaveInProgress.current = false;
+      setSavingSale(false);
+      setSubmittingSale(false);
+    }
   };
 
   const saleSearchField = (
@@ -1107,6 +1127,15 @@ function SaleNew({ currentUser }) {
 
   return (
     <div className="purchase-entry-page sale-entry-page sale-wholesale-page" dir={direction}>
+      {submittingSale && createPortal(
+        <div className="sale-save-overlay">
+          <div className="sale-save-status" role="status" dir={direction}>
+            <span className="sale-save-spinner" aria-hidden="true" />
+            {{ fa: "در حال ثبت بل فروش…", ps: "د پلور بل ثبتېږي…", en: "Saving sales invoice…" }[language]}
+          </div>
+        </div>,
+        document.body,
+      )}
       {quickOpen && <CustomersRegistry modalOnly initialCurrency={currency} onClose={() => { setQuickOpen(false); customerSelectRef.current?.focus(); }} onSaved={(customer) => { setCustomerId(customer.id); setCustomerInfoOpen(false); }} />}
       <header className="purchase-entry-header">
         <div>
@@ -1226,7 +1255,7 @@ function SaleNew({ currentUser }) {
                       </div>
                       <div className="sale-wholesale-size"><span>{formatQuantity(row.cartonSize || row.unitsPerUnit || 1)}</span></div>
                       <div className="sale-wholesale-price-display" title={language === "en" ? "Purchase cost per piece in selected currency" : "قیمت تمام‌شد فی دانه به اسعار انتخاب‌شده"}><output dir="ltr" aria-label={t.purchasePrice}>{pieceCostDisplay(row)}</output></div>
-                      <label className="sale-wholesale-cell"><span className="sale-wholesale-mobile-label">{t.salePrice}</span><DecimalInput aria-label={t.salePrice} ref={(node) => { const key = String(row.lineId); if (node) salePriceInputRefs.current.set(key, node); else salePriceInputRefs.current.delete(key); }} lang="en" min="0" value={row.salePrice ?? ""} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); packageQuantityInputRefs.current.get(String(row.lineId))?.focus(); } }} onBlur={event => { if (!event.relatedTarget?.closest(".purchase-save-top,.purchase-save-mobile")) warnIfSellingAtLoss(row); }} onChange={(e) => updateItem(row.lineId, "salePrice", e.target.value)} /></label>
+                      <label className="sale-wholesale-cell"><span className="sale-wholesale-mobile-label">{t.salePrice}</span><DecimalInput aria-label={t.salePrice} step="any" ref={(node) => { const key = String(row.lineId); if (node) salePriceInputRefs.current.set(key, node); else salePriceInputRefs.current.delete(key); }} lang="en" min="0" value={row.salePrice ?? ""} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); packageQuantityInputRefs.current.get(String(row.lineId))?.focus(); } }} onBlur={event => { if (!event.relatedTarget?.closest(".purchase-save-top,.purchase-save-mobile")) warnIfSellingAtLoss(row); }} onChange={(e) => updateItem(row.lineId, "salePrice", e.target.value)} /></label>
                       <label className="sale-wholesale-cell"><span className="sale-wholesale-mobile-label">تعداد کارتن</span><DecimalInput aria-label="تعداد کارتن" ref={(node) => { const key = String(row.lineId); if (node) packageQuantityInputRefs.current.set(key, node); else packageQuantityInputRefs.current.delete(key); }} lang="en" min="0" max={maxPackageQuantity(row)} value={row.packageQuantity === "" ? "" : String(row.packageQuantity ?? num(row.quantity) / positiveUnitCount(row.cartonUnitsPerUnit || row.unitsPerUnit))} onChange={(e) => { changeLineQuantityUnit(row.lineId, "carton"); updatePackageQuantity(row.lineId, e.target.value); }} /></label>
                       <label className="sale-wholesale-cell"><span className="sale-wholesale-mobile-label">مقدار دانه</span><DecimalInput aria-label="مقدار دانه" lang="en" min="0" max={maxPiecesForLine(row)} value={row.quantity} onChange={(e) => updatePieceQuantity(row.lineId, e.target.value)} /></label>
                       <label className="sale-wholesale-cell sale-wholesale-discount"><span className="sale-wholesale-mobile-label">{t.discount}</span><DecimalInput aria-label={t.discount} onKeyDown={(event) => { if (event.key === "Tab" && !event.shiftKey) { event.preventDefault(); focusSaleSearch(); } }} lang="en" min="0" max="100" onBlur={event => { if (!event.relatedTarget?.closest(".purchase-save-top,.purchase-save-mobile")) warnIfSellingAtLoss(row); }} value={row.discountPercent ?? (lineGross(row) ? Number((100 * lineDiscount(row) / lineGross(row)).toFixed(2)) : 0)} onChange={(e) => updateItem(row.lineId, "discountPercent", e.target.value)} /></label>

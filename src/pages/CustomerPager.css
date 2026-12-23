@@ -1,0 +1,25 @@
+.customer-pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  font-size: 13px;
+  border-bottom: 1px solid #94a3b838;
+}
+.customer-pager span { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+.customer-pager label { display: inline-flex; align-items: center; gap: 6px; }
+.customer-pager :is(button, select) {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #94a3b880;
+  border-radius: 8px;
+  padding: 5px 10px;
+  min-height: 34px;
+  cursor: pointer;
+}
+.customer-pager option { color: CanvasText; background: Canvas; }
+.customer-pager button:enabled:hover { background: #64748b20; }
+.customer-pager button:disabled { opacity: .45; cursor: default; }
+@media print { .customer-pager { display: none !important; } }

@@ -85,7 +85,9 @@ export default function SaleReturns() {
      const result = buildSaleReturn({ sale, rows: fresh, id: `sale-return-${Date.now()}`, returnNo: returnNo.trim(), date, notes: notes.trim(), refundMode, now: new Date().toISOString() });
      const changes = { saleReturns: [result.header, ...returns], saleReturnItems: [...result.items, ...returnItems], stockMovements: [...result.movements, ...movements] };
      if (result.refund) changes.partyCashTransactions = [result.refund, ...journal];
-     await writeAtomicFinanceBatch(changes);
+     await writeAtomicFinanceBatch(changes, {
+       saleReturns: returns, saleReturnItems: returnItems, stockMovements: movements, partyCashTransactions: journal,
+     });
      notify(t.saved, "success", { silent: true }); setShow(false);
    } catch (error) { notify(error.message || "ثبت برگشت انجام نشد.", "error"); }
    finally { saving.current = false; setBusy(false); }

@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import DecimalInput from "../components/DecimalInput";
 import { formatAfghanDate } from "../utils/afghanDate";
 import ShamsiDateInput from "../components/ShamsiDateInput";
@@ -518,25 +519,33 @@ export default function GeneralJournal() {
         </div>
 
         {activeTab === "journal" ? (
-          <div className="general-journal-table-wrap">
-            <table>
-              <thead><tr><th>{t.date}</th><th>{t.reference}</th><th>{t.source}</th><th>{t.currency}</th><th>{t.account}</th><th>{t.debit}</th><th>{t.credit}</th><th>{t.description}</th><th /></tr></thead>
-              <tbody>
-                {filteredLines.length ? filteredLines.map((row) => <tr key={row.id}>
-                  <td>{formatAfghanDate(row.date || "—")}</td><td>{row.reference}</td><td><span className={`general-journal-source source-${row.source}`}>{sourceLabel(row.source)}</span></td><td>{row.currency}</td><td className="general-journal-account">{row.partyId && ["customer","supplier"].includes(row.partyType) ? <Link to={`/${row.partyType}-detail/${encodeURIComponent(row.partyId)}`}>{row.account}</Link> : row.account}</td><td className="journal-debit">{row.debit ? row.debit.toFixed(2) : "—"}</td><td className="journal-credit">{row.credit ? row.credit.toFixed(2) : "—"}</td><td>{row.description || "—"}</td><td>{!row.automatic && <button className="general-journal-delete" onClick={() => deleteManual(row.journalId)} title="Delete"><Trash2 size={15} /></button>}</td>
-                </tr>) : <tr><td colSpan="9" className="general-journal-empty">{t.noEntries}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={filteredLines} filters={[query, currencyFilter, sourceFilter]}>
+            {(pageRows) => (
+              <div className="general-journal-table-wrap">
+                <table>
+                  <thead><tr><th>{t.date}</th><th>{t.reference}</th><th>{t.source}</th><th>{t.currency}</th><th>{t.account}</th><th>{t.debit}</th><th>{t.credit}</th><th>{t.description}</th><th /></tr></thead>
+                  <tbody>
+                    {filteredLines.length ? pageRows.map((row) => <tr key={row.id}>
+                      <td>{formatAfghanDate(row.date || "—")}</td><td>{row.reference}</td><td><span className={`general-journal-source source-${row.source}`}>{sourceLabel(row.source)}</span></td><td>{row.currency}</td><td className="general-journal-account">{row.partyId && ["customer","supplier"].includes(row.partyType) ? <Link to={`/${row.partyType}-detail/${encodeURIComponent(row.partyId)}`}>{row.account}</Link> : row.account}</td><td className="journal-debit">{row.debit ? row.debit.toFixed(2) : "—"}</td><td className="journal-credit">{row.credit ? row.credit.toFixed(2) : "—"}</td><td>{row.description || "—"}</td><td>{!row.automatic && <button className="general-journal-delete" onClick={() => deleteManual(row.journalId)} title="Delete"><Trash2 size={15} /></button>}</td>
+                    </tr>) : <tr><td colSpan="9" className="general-journal-empty">{t.noEntries}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         ) : (
-          <div className="general-journal-table-wrap">
-            <table>
-              <thead><tr><th>{t.ledgerAccount}</th><th>{t.currency}</th><th>{t.debit}</th><th>{t.credit}</th><th>{t.balance}</th></tr></thead>
-              <tbody>
-                {ledgers.length ? ledgers.map((row) => <tr key={`${row.currency}-${row.account}`}><td className="general-journal-account">{row.partyId && ["customer","supplier"].includes(row.partyType) ? <Link to={`/${row.partyType}-detail/${encodeURIComponent(row.partyId)}`}>{row.account}</Link> : row.account}</td><td>{row.currency}</td><td className="journal-debit">{row.debit.toFixed(2)}</td><td className="journal-credit">{row.credit.toFixed(2)}</td><td><strong className={row.balance >= 0 ? "ledger-debit-balance" : "ledger-credit-balance"}>{Math.abs(row.balance).toFixed(2)} <small>{row.balance >= 0 ? t.debitBalance : t.creditBalance}</small></strong></td></tr>) : <tr><td colSpan="5" className="general-journal-empty">{t.noEntries}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={ledgers} filters={[query, currencyFilter, sourceFilter]}>
+            {(pageRows) => (
+              <div className="general-journal-table-wrap">
+                <table>
+                  <thead><tr><th>{t.ledgerAccount}</th><th>{t.currency}</th><th>{t.debit}</th><th>{t.credit}</th><th>{t.balance}</th></tr></thead>
+                  <tbody>
+                    {ledgers.length ? pageRows.map((row) => <tr key={`${row.currency}-${row.account}`}><td className="general-journal-account">{row.partyId && ["customer","supplier"].includes(row.partyType) ? <Link to={`/${row.partyType}-detail/${encodeURIComponent(row.partyId)}`}>{row.account}</Link> : row.account}</td><td>{row.currency}</td><td className="journal-debit">{row.debit.toFixed(2)}</td><td className="journal-credit">{row.credit.toFixed(2)}</td><td><strong className={row.balance >= 0 ? "ledger-debit-balance" : "ledger-credit-balance"}>{Math.abs(row.balance).toFixed(2)} <small>{row.balance >= 0 ? t.debitBalance : t.creditBalance}</small></strong></td></tr>) : <tr><td colSpan="5" className="general-journal-empty">{t.noEntries}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         )}
       </section>
 

@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import DecimalInput from "../components/DecimalInput";
 import { useSearchResultReset } from "../hooks/useSearchResultReset";
 import { useEffect, useMemo, useState } from "react";
@@ -600,7 +601,13 @@ function Products() {
     setFieldErrors({});
   };
 
-  const normalizedProductName = (value) => String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  const normalizedProductName = (value) => String(value ?? "")
+    .normalize("NFC")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
 
   const isDuplicateProductName = (value, currentId = editingId) => {
     const normalized = normalizedProductName(value);
@@ -610,6 +617,18 @@ function Products() {
       normalizedProductName(product?.productName) === normalized
     );
   };
+
+  const findDuplicateProductRows = () => {
+    const seen = new Set();
+    return batchForms.map(item => {
+      const name = normalizedProductName(item.productName);
+      if (!name) return false;
+      const duplicate = seen.has(name) || isDuplicateProductName(item.productName, null);
+      seen.add(name);
+      return duplicate;
+    });
+  };
+  const duplicateProductRows = showModal && !editingId ? findDuplicateProductRows() : [];
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -703,15 +722,12 @@ function Products() {
 
     if (!editingId) {
       const rows = batchForms.filter((item) => item.productName.trim());
-      const names = rows.map((item) => normalizedProductName(item.productName));
-      const duplicateInBatch = names.some((name, index) => names.indexOf(name) !== index);
-      const duplicateExisting = rows.some((item) => isDuplicateProductName(item.productName, null));
       if (!rows.length) {
         setFieldErrors({ batch: t.requiredProductName });
         return;
       }
-      if (duplicateInBatch || duplicateExisting) {
-        setFieldErrors({ batch: t.duplicateProductName });
+      if (duplicateProductRows.some(Boolean)) {
+        event.currentTarget.querySelector('.sales-product-batch-card.is-duplicate input[name="productName"]')?.focus();
         return;
       }
 
@@ -764,7 +780,7 @@ function Products() {
     try {
       await writeAtomicFinanceBatch({
         products: products.map(item => String(item.id) === String(editingId) ? record : item),
-      });
+      }, { products });
       notify(t.saved);
       closeModal();
     } catch (error) { notify(error.message, "error"); }
@@ -815,46 +831,50 @@ function Products() {
           </div>
         </div>
 
-        <div className="sales-products-table-wrap">
-          <table className="sales-products-table">
-            <thead>
-              <tr>
-                <th>{t.productName}</th>
-                <th>{t.group}</th>
-                <th>{t.cartonSize}</th>
-                <th>{t.productUnit}</th>
-                <th>{t.madeIn}</th>
-                <th>{t.manufacturerCompany}</th>
-                <th>{t.salePrice}</th>
-                <th>{t.purchasePrice}</th>
-                <th>{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredProducts.map((product) => (
-                <tr data-search-kind="product" data-search-id={product.id} key={product.id} className="sales-product-clickable-row" role="button" tabIndex={0} onClick={() => navigate(`/product-detail/${product.id}`)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") navigate(`/product-detail/${product.id}`); }}>
-                  <td className="sales-product-name-cell">
-                    <div><strong>{product.productName}</strong>{product.description && <small>{product.description}</small>}</div>
-                  </td>
-                  <td><span className="sales-product-group-badge">{groupLabel(product)}</span></td>
-                  <td>{product.cartonSize || "—"}</td>
-                  <td>{t[productUnitOptions.find((option) => option.value === (product.productUnit || "piece"))?.labelKey] || product.productUnit || t.unitPiece}</td>
-                  <td>{countryLabel(product)}</td>
-                  <td>{product.manufacturerName || product.companyName || "—"}</td>
-                  <td>{Number(product.salePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
-                  <td>{Number(product.purchasePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
-                  <td>
-                    <div className="sales-product-row-actions">
-                      <button type="button" onClick={(event) => { event.stopPropagation(); openEdit(product); }} title={t.edit}><Edit3 size={15} /></button>
-                      <button type="button" className="danger" onClick={(event) => { event.stopPropagation(); deleteProduct(product); }} title={t.delete}><Trash2 size={15} /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!filteredProducts.length && <div className="sales-products-empty">{t.noProducts}</div>}
-        </div>
+        <PagedList rows={filteredProducts} filters={[search]} kind="product">
+          {(pageRows) => (
+            <div className="sales-products-table-wrap">
+              <table className="sales-products-table">
+                <thead>
+                  <tr>
+                    <th>{t.productName}</th>
+                    <th>{t.group}</th>
+                    <th>{t.cartonSize}</th>
+                    <th>{t.productUnit}</th>
+                    <th>{t.madeIn}</th>
+                    <th>{t.manufacturerCompany}</th>
+                    <th>{t.salePrice}</th>
+                    <th>{t.purchasePrice}</th>
+                    <th>{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((product) => (
+                    <tr data-search-kind="product" data-search-id={product.id} key={product.id} className="sales-product-clickable-row" role="button" tabIndex={0} onClick={() => navigate(`/product-detail/${product.id}`)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") navigate(`/product-detail/${product.id}`); }}>
+                      <td className="sales-product-name-cell">
+                        <div><strong>{product.productName}</strong>{product.description && <small>{product.description}</small>}</div>
+                      </td>
+                      <td><span className="sales-product-group-badge">{groupLabel(product)}</span></td>
+                      <td>{product.cartonSize || "—"}</td>
+                      <td>{t[productUnitOptions.find((option) => option.value === (product.productUnit || "piece"))?.labelKey] || product.productUnit || t.unitPiece}</td>
+                      <td>{countryLabel(product)}</td>
+                      <td>{product.manufacturerName || product.companyName || "—"}</td>
+                      <td>{Number(product.salePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                      <td>{Number(product.purchasePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                      <td>
+                        <div className="sales-product-row-actions">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); openEdit(product); }} title={t.edit}><Edit3 size={15} /></button>
+                          <button type="button" className="danger" onClick={(event) => { event.stopPropagation(); deleteProduct(product); }} title={t.delete}><Trash2 size={15} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!filteredProducts.length && <div className="sales-products-empty">{t.noProducts}</div>}
+            </div>
+          )}
+        </PagedList>
       </div>
 
       {showModal && createPortal((
@@ -871,15 +891,19 @@ function Products() {
               <form onSubmit={handleSubmit} className="sales-product-form sales-product-batch-form">
                 {(fieldErrors.batch || fieldErrors.productName) && <div id="product-form-error" className="sales-product-batch-error" role="alert">{fieldErrors.batch || fieldErrors.productName}</div>}
                 <div className="sales-product-batch-grid">
-                  {(editingId ? [formData] : batchForms).map((item, index) => (
-                    <section className="sales-product-batch-card" key={index}>
+                  {(editingId ? [formData] : batchForms).map((item, index) => {
+                    const duplicate = duplicateProductRows[index];
+                    const errorId = duplicate ? `product-duplicate-row-${index}` : fieldErrors.productName ? "product-form-error" : undefined;
+                    return (
+                    <section className={`sales-product-batch-card${duplicate ? " is-duplicate" : ""}`} key={index}>
                       <header>
                         {editingId ? <strong>{t.editTitle}</strong> : <button type="button" tabIndex={-1} onClick={() => removeBatchForm(index)} aria-label={t.delete} title={t.delete}><Trash2 size={15} /></button>}
                       </header>
                       <div className="sales-product-batch-fields">
                         <label className="sales-product-field sales-product-field-wide">
                           <span>{t.productName} *</span>
-                          <input name="productName" value={item.productName} onChange={(event) => updateBatchForm(index, event)} placeholder={t.productPlaceholder} autoFocus={index === 0} aria-invalid={Boolean(fieldErrors.productName || fieldErrors.batch)} aria-describedby={fieldErrors.productName || fieldErrors.batch ? "product-form-error" : undefined} />
+                          <input name="productName" value={item.productName} onChange={(event) => updateBatchForm(index, event)} placeholder={t.productPlaceholder} autoFocus={index === 0} aria-invalid={Boolean(errorId)} aria-describedby={errorId} />
+                          {duplicate && <span id={errorId} className="sales-product-duplicate-message">{t.duplicateProductName}</span>}
                         </label>
                         <label className="sales-product-field">
                           <span>{t.cartonSize}</span>
@@ -921,7 +945,8 @@ function Products() {
                         </label>
                       </div>
                     </section>
-                  ))}
+                    );
+                  })}
                 </div>
                 {!editingId && <button type="button" className="sales-product-add-row" onClick={addBatchForm}><CopyPlus size={17} />{t.addAnother}</button>}
                 <div className="sales-product-modal-footer">

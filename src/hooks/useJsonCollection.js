@@ -53,7 +53,7 @@ async function loadStore(name, { quiet = false, force = false } = {}) {
     initialLoads += 1;
     publishInitialLoads();
   }
-  store.loading = readBrowserCollection(name)
+  store.loading = readBrowserCollection(name, { cachedItems: store.items })
     .then((items) => {
       if (generation === store.generation && !store.pendingWrites) {
         if (items !== store.items || !store.loaded) publish(name, items);
@@ -125,14 +125,18 @@ export function useJsonCollection(name, options = {}) {
 
   useEffect(() => {
     const syncCollection = (event) => {
-      if (event?.detail?.name === name && !event.detail.internal && Array.isArray(event.detail.items)) publish(name, event.detail.items);
+      if (event?.detail?.name !== name || event.detail.internal || !Array.isArray(event.detail.items)) return;
+      // Ignore reads started before the transaction committed.
+      store.generation += 1;
+      store.lastLoadedAt = Date.now();
+      publish(name, event.detail.items);
     };
     window.addEventListener(collectionUpdateEvent, syncCollection);
     return () => window.removeEventListener(collectionUpdateEvent, syncCollection);
-  }, [name]);
+  }, [name, store]);
 
   const load = useCallback(() => loadStore(name, { force: true }), [name]);
-  const setItems = useCallback((nextValue, { expectedItems, rebase } = {}) => {
+  const setItems = useCallback((nextValue, { expectedItems, rebase, adjustmentPatch } = {}) => {
     const currentStore = getStore(name);
     const previousItems = currentStore.items;
     if (expectedItems && expectedItems !== previousItems) {
@@ -150,8 +154,8 @@ export function useJsonCollection(name, options = {}) {
     const save = async () => {
       try {
         // Finish any earlier read before choosing an optimistic concurrency revision.
-        if (currentStore.loading) await currentStore.loading;
-        const savedItems = await writeBrowserCollection(name, nextItems, previousItems, { rebase });
+        if (currentStore.loading && !adjustmentPatch) await currentStore.loading;
+        const savedItems = await writeBrowserCollection(name, nextItems, previousItems, { rebase, adjustmentPatch });
         // A newer optimistic change must not be overwritten by an older save.
         if (currentStore.items === nextItems) publish(name, savedItems);
         currentStore.lastLoadedAt = Date.now();
@@ -161,6 +165,8 @@ export function useJsonCollection(name, options = {}) {
         console.error(`Unable to save ${name}:`, error);
         if (currentStore.items === nextItems) publish(name, previousItems);
         notify(error.message || `Unable to save ${name}.`, "error");
+        // Let the caller's reload start after any invalidated polling read.
+        if (adjustmentPatch && currentStore.loading) await currentStore.loading;
         return false;
       } finally {
         currentStore.pendingWrites -= 1;

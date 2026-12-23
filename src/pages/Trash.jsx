@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import { apiUrl } from "../utils/api";
 import { requestAdminDeletionPassword } from "../utils/adminDeletionApproval";
 import { formatDateTime } from "../utils/afghanDate";
@@ -44,7 +45,10 @@ export default function Trash(){
     if(!r.purchase)throw new Error("نسخهٔ ریکارد موجود نیست.");
     const restoredItems=Array.isArray(r.items)?r.items:[],restoredMovements=Array.isArray(r.movements)?r.movements:[];
     if(purchases.some(x=>String(x.id)===String(r.purchase.id))||restoredItems.some(row=>items.some(x=>String(x.id)===String(row.id)))||restoredMovements.some(row=>movements.some(x=>String(x.id)===String(row.id))))throw new Error("ریکارد موجود است؛ برای جلوگیری از بازنویسی، بازیابی متوقف شد.");
-    await writeAtomicFinanceBatch({purchases:[r.purchase,...purchases],purchaseItems:[...restoredItems,...items],stockMovements:[...restoredMovements,...movements],trashPurchases:trash.filter(x=>String(x.id)!==String(r.id))});
+    await writeAtomicFinanceBatch(
+      {purchases:[r.purchase,...purchases],purchaseItems:[...restoredItems,...items],stockMovements:[...restoredMovements,...movements],trashPurchases:trash.filter(x=>String(x.id)!==String(r.id))},
+      {purchases,purchaseItems:items,stockMovements:movements,trashPurchases:trash},
+    );
    }
    notify("ریکارد با موفقیت بازیابی شد.","success");
   }catch(e){notify(e.message,"error")}finally{setBusy(false)}
@@ -65,10 +69,14 @@ export default function Trash(){
   <div className="trash-hero"><div><span className="trash-kicker"><Trash2 size={15}/>{t.records}</span><h1>{t.title}</h1><p>{t.subtitle}</p></div></div>
   {error&&<p role="alert">{error} <button type="button" onClick={refresh}>کوشش دوباره</button></p>}
   <section className="trash-card"><div className="trash-toolbar"><h2>{t.records}</h2><div className="trash-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t.search}/></div></div>
-   <div className="trash-table-wrap"><table><thead><tr><th>{t.record}</th><th>{t.module}</th><th>{t.deletedAt}</th><th>{t.status}</th><th>{t.actions}</th></tr></thead><tbody>
-    {filtered.map(r=><tr key={`${r.generic?"central":"legacy"}-${r.id}`}><td><strong>{r.recordName||r.purchase?.billNumber||"—"}</strong><small>{r.purchase?.supplierName||""}</small></td><td>{r.generic?(r.collections||[]).map(n=>sectionNames[n]||n).join("، "):t.purchase}</td><td>{formatDateTime(r.deletedAt)}</td><td>{t.restorable}</td><td><div className="trash-actions"><button disabled={busy} type="button" className="restore" title={t.restore} onClick={()=>restore(r)}><RotateCcw size={15}/></button><button disabled={busy} type="button" className="delete" title={t.delete} onClick={()=>permanent(r)}><Trash2 size={15}/></button></div></td></tr>)}
-    {!filtered.length&&<tr><td colSpan="5" className="trash-empty">{loading?"در حال بارگذاری…":error?"—":t.empty}</td></tr>}
-   </tbody></table></div>
+   <PagedList rows={filtered} filters={[search]}>
+     {(pageRows) => (
+       <div className="trash-table-wrap"><table><thead><tr><th>{t.record}</th><th>{t.module}</th><th>{t.deletedAt}</th><th>{t.status}</th><th>{t.actions}</th></tr></thead><tbody>
+        {pageRows.map(r=><tr key={`${r.generic?"central":"legacy"}-${r.id}`}><td><strong>{r.recordName||r.purchase?.billNumber||"—"}</strong><small>{r.purchase?.supplierName||""}</small></td><td>{r.generic?(r.collections||[]).map(n=>sectionNames[n]||n).join("، "):t.purchase}</td><td>{formatDateTime(r.deletedAt)}</td><td>{t.restorable}</td><td><div className="trash-actions"><button disabled={busy} type="button" className="restore" title={t.restore} onClick={()=>restore(r)}><RotateCcw size={15}/></button><button disabled={busy} type="button" className="delete" title={t.delete} onClick={()=>permanent(r)}><Trash2 size={15}/></button></div></td></tr>)}
+        {!filtered.length&&<tr><td colSpan="5" className="trash-empty">{loading?"در حال بارگذاری…":error?"—":t.empty}</td></tr>}
+       </tbody></table></div>
+     )}
+   </PagedList>
   </section>
  </div>;
 }

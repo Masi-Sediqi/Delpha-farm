@@ -31,7 +31,7 @@ export async function printSaleInvoice(invoice, title) {
     const printCopy = printDocument.importNode(invoice, true);
     stampSaleInvoicePrintTime(printCopy);
     printDocument.body.append(printCopy);
-    await printDocument.fonts.ready;
+    await Promise.all([printDocument.fonts.ready, ...Array.from(printDocument.images, image => image.decode())]);
 
     printWindow.addEventListener("afterprint", () => frame.remove(), { once: true });
     printWindow.focus();

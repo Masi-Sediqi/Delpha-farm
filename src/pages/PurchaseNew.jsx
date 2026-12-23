@@ -1,7 +1,8 @@
 import { useEntryNavigationLock } from "../hooks/useEntryNavigationLock";
 import PartySearchSelect from "../components/PartySearchSelect";
 import { productPricePerPiece, purchasePieceQuantity, pieceLineAmount } from "../utils/piecePricing";
-import { writeAtomicFinanceBatch } from "../utils/browserStorage";
+import { createPortal } from "react-dom";
+import { savePurchaseRecord } from "../utils/browserStorage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -25,7 +26,6 @@ import { groupNameById, countryNameById } from "../utils/productMasterData";
 import {
   getProductStock,
   legacyProductStock,
-  replaceReferenceMovements,
   stockMovementId,
 } from "../utils/stock";
 import "./PurchaseNew.css";
@@ -278,14 +278,14 @@ function PurchaseNew() {
   const navigate = useNavigate();
   const { purchaseId } = useParams();
   const [language, setLanguage] = useState(() => localStorage.getItem(languageKey) || "en");
-  const [purchases, setPurchases, , purchasesLoaded] = useJsonCollection("purchases");
-  const [purchaseItems, setPurchaseItems, , purchaseItemsLoaded] = useJsonCollection("purchaseItems");
+  const [purchases, , reloadPurchases, purchasesLoaded] = useJsonCollection("purchases");
+  const [purchaseItems, , reloadPurchaseItems, purchaseItemsLoaded] = useJsonCollection("purchaseItems");
   const [suppliers, setSuppliers, , suppliersLoaded] = useJsonCollection("suppliers");
-  const [products, setProducts, , productsLoaded] = useJsonCollection("products");
+  const [products, , reloadProducts, productsLoaded] = useJsonCollection("products");
   const [manufacturerCompanies] = useJsonCollection("manufacturerCompanies");
   const [productGroups] = useJsonCollection("productGroups");
   const [productCountries] = useJsonCollection("countries");
-  const [stockMovements, setStockMovements, , stockMovementsLoaded] = useJsonCollection("stockMovements");
+  const [stockMovements, , reloadStockMovements, stockMovementsLoaded] = useJsonCollection("stockMovements");
   const [hydratedEditId, setHydratedEditId] = useState(null);
 
   const [supplierId, setSupplierId] = useState("");
@@ -305,6 +305,8 @@ function PurchaseNew() {
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   const [items, setItems] = useState([]);
   const releaseNavigationLock = useEntryNavigationLock(items.length > 0);
+  const [savingPurchase, setSavingPurchase] = useState(false);
+  const saveInProgress = useRef(false);
   const searchInputRef = useRef(null);
   const searchAreaRef = useRef(null);
   const resultButtonRefs = useRef(new Map());
@@ -688,8 +690,13 @@ function PurchaseNew() {
     setItems((current) => current.map((row) => {
       if (String(row.lineId) !== String(lineId)) return row;
       const quantity = cleanDecimalInput(value);
-      const pieces = unit === "piece" ? quantity : num(quantity) * row.cartonUnitsPerUnit;
-      const cartonQuantity = unit === "carton" || quantity === "" ? quantity : num(pieces) / row.cartonUnitsPerUnit;
+      const size = row.cartonUnitsPerUnit;
+      const validSize = Number.isSafeInteger(Number(size)) && Number(size) > 0;
+      const cartonQuantity = unit === "piece"
+        ? (validSize && quantity !== "" ? num(quantity) / Number(size) : "")
+        : quantity;
+      const pieces = unit === "piece" ? quantity
+        : validSize && cartonQuantity !== "" ? Number((num(cartonQuantity) * Number(size)).toFixed(2)) : "";
       return { ...row, cartonQuantity, receivedQuantity: pieces, quantity: pieces };
     }));
   };
@@ -734,9 +741,20 @@ function PurchaseNew() {
   };
 
   const savePurchase = async () => {
+    if (saveInProgress.current) return;
     if (!supplierId) return notify(t.requiredSupplier, "warning");
     if (!items.length) return notify(t.requiredItems, "warning");
     for (const row of items) {
+      const size = Number(row.cartonUnitsPerUnit);
+      if (!Number.isSafeInteger(size) || size <= 0) {
+        const message = language === "en" ? "Enter a positive whole number for carton size."
+          : language === "ps" ? "د کارتن سایز لپاره مثبت صحیح عدد ولیکئ."
+          : "سایز کارتن باید عدد صحیح بزرگ‌تر از صفر باشد.";
+        return notify(row.productName + " — " + message, "warning");
+      }
+      if (!(receivedQuantity(row) > 0)) {
+        return notify(row.productName + " — " + t.pieceQty + " > 0", "warning");
+      }
       if (!(num(row.purchasePrice) > 0)) {
         return notify(`${row.productName} — ${t.unitPrice}. ${t.positivePrice}`, "warning");
       }
@@ -748,6 +766,7 @@ function PurchaseNew() {
 
     const now = new Date().toISOString();
     const existingPurchase = isEditing ? purchases.find((row) => String(row.id) === String(purchaseId)) : null;
+    if (isEditing && !existingPurchase) return notify("خریداری پیدا نشد.", "warning");
     const targetPurchaseId = existingPurchase?.id || `purchase-${Date.now()}`;
     const supplier = suppliers.find((row) => String(row.id) === String(supplierId));
     const finalBillNumber = String(billNumber).trim();
@@ -774,13 +793,11 @@ function PurchaseNew() {
       updatedAt: now,
     };
 
-    const nextPurchases = isEditing ? purchases.map((row) => String(row.id) === String(targetPurchaseId) ? purchase : row) : [purchase, ...purchases];
-
-
     const detailRows = items.map((row, index) => ({
       ...row,
+      cartonUnitsPerUnit: Number(row.cartonUnitsPerUnit),
       batchNo: String(row.batchNo || "").trim(),
-      id: row.id || `purchase-item-${targetPurchaseId}-${index + 1}`,
+      id: row.id || row.lineId || `purchase-item-${targetPurchaseId}-${index + 1}`,
       lineId: row.lineId || row.id || `purchase-line-${targetPurchaseId}-${index + 1}`,
       purchaseId: targetPurchaseId,
       lineTotal: lineTotal(row),
@@ -796,9 +813,6 @@ function PurchaseNew() {
       createdAt: now,
       updatedAt: now,
     }));
-    const retainedPurchaseItems = purchaseItems.filter((row) => String(row.purchaseId) !== String(targetPurchaseId));
-
-
     const movements = items.map((row, index) => ({
       id: stockMovementId("purchase", targetPurchaseId, row.productId, `line-${row.lineId || index + 1}`),
       productId: row.productId,
@@ -810,7 +824,7 @@ function PurchaseNew() {
       quantityOut: 0,
       quantity: receivedQuantity(row),
       purchaseQuantity: receivedQuantity(row),
-      cartonUnitsPerUnit: row.cartonUnitsPerUnit,
+      cartonUnitsPerUnit: Number(row.cartonUnitsPerUnit),
       quantityUnit: "piece",
       stockUnit: "piece",
       priceUnit: "piece",
@@ -833,34 +847,20 @@ function PurchaseNew() {
     }));
 
 
-    const nextProducts = products.map((product) => {
-      const matchingRows = items.filter((item) => String(item.productId) === String(product.id));
-      const row = matchingRows.length ? matchingRows[matchingRows.length - 1] : null;
-      if (!row) return product;
-      return {
-        ...product,
-        priceUnit: "piece",
-        purchasePrice: num(row.purchasePrice),
-        salePrice: num(row.salePrice ?? product.salePrice),
-        purchaseCurrency: currency.toLowerCase(),
-        saleCurrency: saleCurrency.toLowerCase(),
-        purchaseUnit: row.purchaseUnit || product.purchaseUnit || product.unit || "piece",
-        unitsPerUnit: positiveUnitCount(row.cartonUnitsPerUnit || productPiecesPerUnit(product)),
-        updatedAt: now,
-      };
-    });
-
-
+    saveInProgress.current = true;
+    setSavingPurchase(true);
     try {
-      await writeAtomicFinanceBatch({
-        purchases: nextPurchases,
-        purchaseItems: [...detailRows, ...retainedPurchaseItems],
-        stockMovements: replaceReferenceMovements(stockMovements, "purchase", targetPurchaseId, movements),
-        products: nextProducts,
-      });
+      await savePurchaseRecord(
+        { purchases, purchaseItems, stockMovements, products },
+        { purchase, editing: isEditing, details: detailRows, movements },
+      );
     } catch (error) {
       notify(error.message || "Unable to save purchase transaction.", "error");
+      void Promise.all([reloadPurchases(), reloadPurchaseItems(), reloadStockMovements(), reloadProducts()]);
       return;
+    } finally {
+      saveInProgress.current = false;
+      setSavingPurchase(false);
     }
 
     releaseNavigationLock();
@@ -868,17 +868,27 @@ function PurchaseNew() {
     navigate("/purchasing");
   };
 
+  const cartonSizeLabel = language === "en" ? "Carton size" : language === "ps" ? "د کارتن سایز" : "سایز کارتن";
   const productLabel = language === "en" ? "Product name" : language === "ps" ? "د توکي نوم" : "نام جنس";
 
   return (
-    <div className="purchase-entry-page purchase-carton-entry" dir={direction}>
+    <div className="purchase-entry-page purchase-carton-entry" dir={direction} inert={savingPurchase}>
+      {savingPurchase && createPortal(
+        <div className="sale-save-overlay">
+          <div className="sale-save-status" role="status" dir={direction}>
+            <span className="sale-save-spinner" aria-hidden="true" />
+            {{ fa: "در حال ثبت خریداری، لطفاً صبر کنید…", ps: "پېرود ثبتېږي، مهرباني وکړئ انتظار وکړئ…", en: "Saving purchase, please wait…" }[language]}
+          </div>
+        </div>,
+        document.body,
+      )}
       <header className="purchase-entry-header">
         <div>
           <button className="purchase-back" type="button" onClick={() => navigate("/purchasing")}><ArrowLeft size={16} />{t.back}</button>
           <h1>{isEditing ? t.editTitle : t.title}</h1>
           <p>{isEditing ? t.editSubtitle : t.subtitle}</p>
         </div>
-        <button className="purchase-save-top" type="button" onClick={savePurchase}><Check size={17} />{t.save}</button>
+        <button className="purchase-save-top" type="button" disabled={savingPurchase} onClick={savePurchase}><Check size={17} />{t.save}</button>
       </header>
 
       <div className="purchase-entry-layout">
@@ -963,6 +973,11 @@ function PurchaseNew() {
                   )}
                 </div>
 
+                <label className="purchase-field purchase-top-field">
+                  <span dir="ltr">PUR NO</span>
+                  <input dir="ltr" value={systemBillNumber} readOnly />
+                </label>
+
                 <label className="purchase-field purchase-top-field purchase-top-bill">
                   <span>{t.billNumber}</span>
                   <input value={billNumber} onChange={(e) => setBillNumber(e.target.value)} />
@@ -994,7 +1009,7 @@ function PurchaseNew() {
               <div className="purchase-carton-grid">
                 {items.length > 0 && (
                   <div className="purchase-carton-grid-head" aria-hidden="true">
-                    {[productLabel, t.company, t.actualQty, t.pieceQty, t.unitPrice, `${t.salePrice} (${saleCurrency})`, t.total, language === "en" ? "Batch Number" : "بچ نمبر", t.itemPurchaseDate, t.expiryDate, ""].map((label) => (
+                    {[productLabel, t.company, cartonSizeLabel, t.actualQty, t.pieceQty, t.unitPrice, `${t.salePrice} (${saleCurrency})`, t.total, language === "en" ? "Batch Number" : "بچ نمبر", t.itemPurchaseDate, t.expiryDate, ""].map((label) => (
                       <span key={label}>{label}</span>
                     ))}
                   </div>
@@ -1021,6 +1036,16 @@ function PurchaseNew() {
                         }}
                       />
                     </div>
+                    <label>
+                      <span>{cartonSizeLabel}</span>
+                      <input
+                        aria-label={cartonSizeLabel}
+                        type="text"
+                        dir="ltr"
+                        value={row.cartonUnitsPerUnit}
+                        readOnly
+                      />
+                    </label>
                     <label>
                       <span>{t.actualQty}</span>
                       <input
@@ -1198,7 +1223,7 @@ function PurchaseNew() {
                   />
                 </label>
                 <div className="purchase-payment-record"><span>{t.paid}</span><strong>{paymentStatus === "paid" ? t.paidFull : `${money(paid)} ${currency}`}</strong></div>
-                <button className="purchase-final-save" type="button" onClick={savePurchase}><Check size={17} />{t.save}</button>
+                <button className="purchase-final-save" type="button" disabled={savingPurchase} onClick={savePurchase}><Check size={17} />{t.save}</button>
               </section>
             </div>
           </section>

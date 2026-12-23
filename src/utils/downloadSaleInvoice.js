@@ -17,7 +17,7 @@ export async function downloadSaleInvoice(invoice, filename) {
   const rows = [...template.querySelectorAll("tbody tr")];
   document.body.append(measure);
   try {
-    await document.fonts.ready;
+    await Promise.all([document.fonts.ready, ...Array.from(template.querySelectorAll("img"), image => image.decode())]);
     const bodyHeight = template.querySelector("tbody").getBoundingClientRect().height;
     const rowBudget = letterHeight - 4 - (template.getBoundingClientRect().height - bodyHeight);
     let start = 0;

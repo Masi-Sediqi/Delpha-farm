@@ -190,7 +190,7 @@ export default function SaleDetail({ canPrint = false }) {
   const customer = customers.find(row => String(row.id) === String(sale.customerId));
   const previousBalance = customer ? partyAccountRows({
     type: "customer",
-    parties: [customer.openingBalanceDate && !precedesSale(customer, customer.openingBalanceDate) ? { ...customer, openingBalance: 0 } : customer],
+    parties: [customer],
     invoices: sales.filter(row => row !== sale && precedesSale(row, row.saleDate || row.date)),
     returns: returns.filter(row => String(row.saleId) !== String(sale.id) && precedesSale(row, row.returnDate || row.date)),
     payments: payments.filter(row => precedesSale(row, row.date)),

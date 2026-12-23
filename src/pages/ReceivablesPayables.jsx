@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import { partyAccountRows } from "../utils/partyAccounts";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -206,22 +207,26 @@ export default function ReceivablesPayables() {
             <div className="arp-card-title"><UserRound size={19} /><div><h2>{t.customerAccounts}</h2><p>{currencyCustomers.length} {t.openAccounts}</p></div></div>
             <label className="arp-search"><Search size={16} /><input value={customerSearch} onChange={(e) => setCustomerSearch(e.target.value)} placeholder={t.searchCustomer} /></label>
           </div>
-          <div className="arp-table-wrap">
-            <table>
-              <thead><tr><th>{t.customer}</th><th>{t.phone}</th><th>{t.balance}</th><th>{t.status}</th><th></th></tr></thead>
-              <tbody>
-                {filteredCustomers.length ? filteredCustomers.map((item) => (
-                  <tr key={item.id} onClick={() => navigate(`/customer-detail/${item.id}`)}>
-                    <td><div className="arp-entity"><span><UserRound size={16} /></span><div><strong>{item.fullName || item.companyName || "—"}</strong><small>{item.email || "—"}</small></div></div></td>
-                    <td dir="ltr">{item.phone || "—"}</td>
-                    <td className={item.balance > 0 ? "amount receivable" : "amount credit"}>{amount(item.balance, currency)}</td>
-                    <td><span className={`arp-status ${item.balance > 0 ? "receivable" : "credit"}`}>{item.balance > 0 ? t.owesUs : t.creditBalance}</span></td>
-                    <td><button type="button" className="arp-row-btn" onClick={(e) => { e.stopPropagation(); navigate(`/customer-detail/${item.id}`); }} title={t.details}><ArrowRight size={16} /></button></td>
-                  </tr>
-                )) : <tr><td colSpan="5" className="arp-empty">{t.noCustomerBalances}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={filteredCustomers} filters={[customerSearch, currency]}>
+            {(pageRows) => (
+              <div className="arp-table-wrap">
+                <table>
+                  <thead><tr><th>{t.customer}</th><th>{t.phone}</th><th>{t.balance}</th><th>{t.status}</th><th></th></tr></thead>
+                  <tbody>
+                    {filteredCustomers.length ? pageRows.map((item) => (
+                      <tr key={item.id} onClick={() => navigate(`/customer-detail/${item.id}`)}>
+                        <td><div className="arp-entity"><span><UserRound size={16} /></span><div><strong>{item.fullName || item.companyName || "—"}</strong><small>{item.email || "—"}</small></div></div></td>
+                        <td dir="ltr">{item.phone || "—"}</td>
+                        <td className={item.balance > 0 ? "amount receivable" : "amount credit"}>{amount(item.balance, currency)}</td>
+                        <td><span className={`arp-status ${item.balance > 0 ? "receivable" : "credit"}`}>{item.balance > 0 ? t.owesUs : t.creditBalance}</span></td>
+                        <td><button type="button" className="arp-row-btn" onClick={(e) => { e.stopPropagation(); navigate(`/customer-detail/${item.id}`); }} title={t.details}><ArrowRight size={16} /></button></td>
+                      </tr>
+                    )) : <tr><td colSpan="5" className="arp-empty">{t.noCustomerBalances}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         </section>
 
         <section className="arp-card">
@@ -229,22 +234,26 @@ export default function ReceivablesPayables() {
             <div className="arp-card-title"><Building2 size={19} /><div><h2>{t.supplierAccounts}</h2><p>{currencySuppliers.length} {t.openAccounts}</p></div></div>
             <label className="arp-search"><Search size={16} /><input value={supplierSearch} onChange={(e) => setSupplierSearch(e.target.value)} placeholder={t.searchSupplier} /></label>
           </div>
-          <div className="arp-table-wrap">
-            <table>
-              <thead><tr><th>{t.supplier}</th><th>{t.phone}</th><th>{t.balance}</th><th>{t.status}</th><th></th></tr></thead>
-              <tbody>
-                {filteredSuppliers.length ? filteredSuppliers.map((item) => (
-                  <tr key={item.id} onClick={() => navigate(`/supplier-detail/${item.id}`)}>
-                    <td><div className="arp-entity supplier"><span><Building2 size={16} /></span><div><strong>{item.supplierName || "—"}</strong><small>{item.contactPerson || "—"}</small></div></div></td>
-                    <td dir="ltr">{item.phone || "—"}</td>
-                    <td className={item.balance > 0 ? "amount payable" : "amount receivable"}>{amount(item.balance, currency)}</td>
-                    <td><span className={`arp-status ${item.balance > 0 ? "payable" : "receivable"}`}>{item.balance > 0 ? t.weOwe : t.supplierCredit}</span></td>
-                    <td><button type="button" className="arp-row-btn" onClick={(e) => { e.stopPropagation(); navigate(`/supplier-detail/${item.id}`); }} title={t.details}><ArrowRight size={16} /></button></td>
-                  </tr>
-                )) : <tr><td colSpan="5" className="arp-empty">{t.noSupplierBalances}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={filteredSuppliers} filters={[supplierSearch, currency]}>
+            {(pageRows) => (
+              <div className="arp-table-wrap">
+                <table>
+                  <thead><tr><th>{t.supplier}</th><th>{t.phone}</th><th>{t.balance}</th><th>{t.status}</th><th></th></tr></thead>
+                  <tbody>
+                    {filteredSuppliers.length ? pageRows.map((item) => (
+                      <tr key={item.id} onClick={() => navigate(`/supplier-detail/${item.id}`)}>
+                        <td><div className="arp-entity supplier"><span><Building2 size={16} /></span><div><strong>{item.supplierName || "—"}</strong><small>{item.contactPerson || "—"}</small></div></div></td>
+                        <td dir="ltr">{item.phone || "—"}</td>
+                        <td className={item.balance > 0 ? "amount payable" : "amount receivable"}>{amount(item.balance, currency)}</td>
+                        <td><span className={`arp-status ${item.balance > 0 ? "payable" : "receivable"}`}>{item.balance > 0 ? t.weOwe : t.supplierCredit}</span></td>
+                        <td><button type="button" className="arp-row-btn" onClick={(e) => { e.stopPropagation(); navigate(`/supplier-detail/${item.id}`); }} title={t.details}><ArrowRight size={16} /></button></td>
+                      </tr>
+                    )) : <tr><td colSpan="5" className="arp-empty">{t.noSupplierBalances}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         </section>
       </div>
     </div>

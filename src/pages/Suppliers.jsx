@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import DecimalInput from "../components/DecimalInput";
 import { useSearchResultReset } from "../hooks/useSearchResultReset";
 import { useEffect, useMemo, useState } from "react";
@@ -607,43 +608,47 @@ export default function Suppliers() {
           <div className="suppliers-search"><Search size={17} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.search} /></div>
         </div>
 
-        <div className="suppliers-table-wrap">
-          <table className="suppliers-table">
-            <thead>
-              <tr>
-                <th>{t.supplierName}</th>
-                <th>{t.supplierType}</th>
-                <th>{t.currency}</th>
-                <th>{t.contactPerson}</th>
-                <th>{t.phone}</th>
-                <th>{t.openingBalance}</th>
-                <th>{t.status}</th>
-                <th>{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length ? filtered.map((item) => (
-                <tr data-search-kind="supplier" data-search-id={item.id} key={item.id} className="supplier-clickable-row" onClick={() => navigate(`/supplier-detail/${item.id}`)}>
-                  <td className="supplier-name-cell"><span className="supplier-avatar"><Building2 size={15} /></span><span>{item.supplierName}</span></td>
-                  <td>{typeLabel(item.supplierType)}</td>
-                  <td>{t[item.currency === "pkr" ? "inr" : item.currency] || String(item.currency === "pkr" ? "INR" : (item.currency || "—")).toUpperCase()}</td>
-                  <td>{item.contactPerson || "—"}</td>
-                  <td className="supplier-phone-cell"><span dir="ltr">{item.phone || "—"}</span></td>
-                  <td className={Number(item.openingBalance || 0) < 0 ? "negative-balance" : ""}>{Number(item.openingBalance || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
-                  <td><span className={`supplier-status ${item.status === "inactive" ? "inactive" : "active"}`}>{item.status === "inactive" ? t.inactive : t.active}</span></td>
-                  <td>
-                    <div className="suppliers-actions">
-                      <button type="button" onClick={(event) => { event.stopPropagation(); openEdit(item); }} aria-label={t.editTitle}><Edit3 size={14} strokeWidth={2} /></button>
-                      <button type="button" className="danger" onClick={(event) => { event.stopPropagation(); removeSupplier(item); }} aria-label={t.confirmDelete}><Trash2 size={14} strokeWidth={2} /></button>
-                    </div>
-                  </td>
-                </tr>
-              )) : (
-                <tr><td colSpan="8" className="suppliers-empty">{t.empty}</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <PagedList rows={filtered} filters={[search]} kind="supplier">
+          {(pageRows) => (
+            <div className="suppliers-table-wrap">
+              <table className="suppliers-table">
+                <thead>
+                  <tr>
+                    <th>{t.supplierName}</th>
+                    <th>{t.supplierType}</th>
+                    <th>{t.currency}</th>
+                    <th>{t.contactPerson}</th>
+                    <th>{t.phone}</th>
+                    <th>{t.openingBalance}</th>
+                    <th>{t.status}</th>
+                    <th>{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.length ? pageRows.map((item) => (
+                    <tr data-search-kind="supplier" data-search-id={item.id} key={item.id} className="supplier-clickable-row" onClick={() => navigate(`/supplier-detail/${item.id}`)}>
+                      <td className="supplier-name-cell"><span className="supplier-avatar"><Building2 size={15} /></span><span>{item.supplierName}</span></td>
+                      <td>{typeLabel(item.supplierType)}</td>
+                      <td>{t[item.currency === "pkr" ? "inr" : item.currency] || String(item.currency === "pkr" ? "INR" : (item.currency || "—")).toUpperCase()}</td>
+                      <td>{item.contactPerson || "—"}</td>
+                      <td className="supplier-phone-cell"><span dir="ltr">{item.phone || "—"}</span></td>
+                      <td className={Number(item.openingBalance || 0) < 0 ? "negative-balance" : ""}>{Number(item.openingBalance || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                      <td><span className={`supplier-status ${item.status === "inactive" ? "inactive" : "active"}`}>{item.status === "inactive" ? t.inactive : t.active}</span></td>
+                      <td>
+                        <div className="suppliers-actions">
+                          <button type="button" onClick={(event) => { event.stopPropagation(); openEdit(item); }} aria-label={t.editTitle}><Edit3 size={14} strokeWidth={2} /></button>
+                          <button type="button" className="danger" onClick={(event) => { event.stopPropagation(); removeSupplier(item); }} aria-label={t.confirmDelete}><Trash2 size={14} strokeWidth={2} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr><td colSpan="8" className="suppliers-empty">{t.empty}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </PagedList>
       </div>
 
       {showModal && createPortal(modal, document.body)}

@@ -1,3 +1,4 @@
+import BackupPanel from "./BackupPanel";
 import DecimalInput from "../components/DecimalInput";
 import { exchangeCurrencies, exchangeRate, updateExchangePair } from "../utils/exchangeRates";
 
@@ -70,7 +71,8 @@ function applyCompanyThemeIdentity(companyName = "") {
   document.body.dataset.companyName = source;
 }
 
-function Settings() {
+function Settings({ currentUser }) {
+  const canBackup = currentUser?.role === "Admin";
   const [settings, setSettings] = useJsonCollection("settings");
   const current = settings[0] || {};
 
@@ -283,9 +285,13 @@ function Settings() {
           {language === 'fa' ? 'فونت و اندازه' : language === 'ps' ? 'فونټ او اندازه' : 'Font & Size'}
         </button>
 
+        {canBackup && <button type="button" className={activeTab === "backup" ? "active" : ""} onClick={() => setActiveTab("backup")}>
+          {language === "en" ? "Backup & restore" : language === "ps" ? "بیک اپ او بیا رغونه" : "بک‌آپ و بازیابی"}
+        </button>}
       </div>
 
       <div className="settings-shell-card">
+      {canBackup && activeTab === "backup" && <BackupPanel language={language} />}
 
       {activeTab === "identity" && (
         <form className="settings-card settings-card-flat" onSubmit={save}>

@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import DecimalInput from "../components/DecimalInput";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -538,29 +539,33 @@ export default function CashFlow() {
           </div>
         </div>
 
-        <div className="cash-flow-table-wrap">
-          <table>
-            <thead><tr><th>{t.date}</th><th>{t.type}</th><th>{t.source}</th><th>{t.reference}</th><th>{t.description}</th><th>{t.amount}</th><th>{t.actions}</th></tr></thead>
-            <tbody>
-              {filteredRows.length === 0 ? <tr><td colSpan="7" className="cash-flow-empty">{t.noRows}</td></tr> : filteredRows.map((row) => (
-                <tr key={row.id}>
-                  <td>{formatDate(row.date)}</td>
-                  <td><span className={`cash-flow-direction ${row.direction}`}>{row.direction === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}{row.direction === "in" ? t.receipt : t.payment}</span></td>
-                  <td><span className={`cash-flow-source ${row.automatic ? "automatic" : "manual"}`}>{row.automatic ? t.automatic : t.manual}<small>{row.sourceLabel}</small></span></td>
-                  <td>{row.reference || "—"}</td>
-                  <td className="cash-flow-description">{row.description || "—"}</td>
-                  <td className={row.direction === "in" ? "cash-flow-money in" : "cash-flow-money out"}>{row.direction === "in" ? "+" : "−"}{money(row.amount, row.currency)}</td>
-                  <td>
-                    {row.automatic ? <span className="cash-flow-locked">—</span> : <div className="cash-flow-row-actions">
-                      <button type="button" onClick={() => openEdit(row)} title={t.edit}><Edit3 size={15} /></button>
-                      <button type="button" className="danger" onClick={() => deleteEntry(row)} title={t.delete}><Trash2 size={15} /></button>
-                    </div>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PagedList rows={filteredRows} filters={[query, typeFilter, activeCurrency]}>
+          {(pageRows) => (
+            <div className="cash-flow-table-wrap">
+              <table>
+                <thead><tr><th>{t.date}</th><th>{t.type}</th><th>{t.source}</th><th>{t.reference}</th><th>{t.description}</th><th>{t.amount}</th><th>{t.actions}</th></tr></thead>
+                <tbody>
+                  {filteredRows.length === 0 ? <tr><td colSpan="7" className="cash-flow-empty">{t.noRows}</td></tr> : pageRows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{formatDate(row.date)}</td>
+                      <td><span className={`cash-flow-direction ${row.direction}`}>{row.direction === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}{row.direction === "in" ? t.receipt : t.payment}</span></td>
+                      <td><span className={`cash-flow-source ${row.automatic ? "automatic" : "manual"}`}>{row.automatic ? t.automatic : t.manual}<small>{row.sourceLabel}</small></span></td>
+                      <td>{row.reference || "—"}</td>
+                      <td className="cash-flow-description">{row.description || "—"}</td>
+                      <td className={row.direction === "in" ? "cash-flow-money in" : "cash-flow-money out"}>{row.direction === "in" ? "+" : "−"}{money(row.amount, row.currency)}</td>
+                      <td>
+                        {row.automatic ? <span className="cash-flow-locked">—</span> : <div className="cash-flow-row-actions">
+                          <button type="button" onClick={() => openEdit(row)} title={t.edit}><Edit3 size={15} /></button>
+                          <button type="button" className="danger" onClick={() => deleteEntry(row)} title={t.delete}><Trash2 size={15} /></button>
+                        </div>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </PagedList>
       </section>
 
       {showModal && createPortal(

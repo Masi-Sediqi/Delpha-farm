@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import DecimalInput from "../components/DecimalInput";
 import { useSearchResultReset } from "../hooks/useSearchResultReset";
 import { useEffect, useMemo, useState } from "react";
@@ -502,6 +503,7 @@ export default function SalesRegister({ currentUser }) {
       remainingAmount: remaining,
       currency: selectedCurrency,
       notes: notes.trim(),
+      registeredById: editingSaleId ? sales.find(item => String(item.id) === String(editingSaleId))?.registeredById : currentUser?.id,
       registeredBy: editingSaleId ? sales.find((item) => String(item.id) === String(editingSaleId))?.registeredBy || currentUser?.fullName || currentUser?.username || currentUser?.email || "—" : currentUser?.fullName || currentUser?.username || currentUser?.email || "—",
       items: selectedItems.map((item) => ({ ...item, batchAllocations: allocationByProduct.get(String(item.productId)) || [], lineTotal: lineTotal(item) })),
       createdAt: editingSaleId ? sales.find((item) => String(item.id) === String(editingSaleId))?.createdAt || now : now,
@@ -691,46 +693,50 @@ export default function SalesRegister({ currentUser }) {
           <h2>{t.salesRecords}</h2>
           <div className="sales-register-search"><Search size={17} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.search} /></div>
         </div>
-        <div className="sales-register-table-wrap">
-          <table>
-            <thead><tr><th>{t.invoiceNo}</th><th>{t.systemBillNo}</th><th>{t.customer}</th><th>{t.registeredBy}</th><th>{t.items}</th><th>{t.total}</th><th>{t.discount}</th><th>{t.paid}</th><th>{t.due}</th><th>{t.paymentType}</th><th>{t.date}</th><th>{t.actions}</th></tr></thead>
-            <tbody>
-              {filteredSales.map((sale) => (
-                <tr data-search-kind="sale" data-search-id={sale.id} key={sale.id} className="sales-register-clickable-row" onClick={() => navigate(`/sale-detail/${sale.id}`)} title={t.clickRecord}>
-                  <td><strong>{manualBillNumber(sale)}</strong></td>
-                  <td><strong>{systemBillNumber(sale)}</strong></td>
-                  <td>{sale.customerId ? <a href={`/customer-detail/${encodeURIComponent(sale.customerId)}`} onClick={event=>{event.preventDefault();event.stopPropagation();navigate(`/customer-detail/${encodeURIComponent(sale.customerId)}`)}}>{sale.customerName || customerName(sale.customerId)}</a> : sale.customerName || "—"}</td>
-                  <td>{sale.registeredBy || "—"}</td>
-                  <td>{sale.items?.length || 0}</td>
-                  <td>{money(sale.totalAmount)}</td>
-                  <td className="sales-register-discount">{money(saleDiscount(sale))}</td>
-                  <td>{money(sale.paidAmount)}</td>
-                  <td className={numeric(sale.remainingAmount) > 0 ? "sales-register-due" : ""}>{money(sale.remainingAmount)}</td>
-                  <td>{sale.paymentMode === "installment" ? t.installment : t.cash}</td>
-                  <td>
-                    <button type="button" className="sales-register-date-link" onClick={() => setDailyDate(saleDay(sale))} title={t.viewDay}>
-                      {formatDateTime(sale.saleDate || sale.createdAt)}
-                    </button>
-                  </td>
-                  <td className="sales-register-actions-cell">
-                    <button
-                      type="button"
-                      className="sales-register-action-trigger"
-                      title={t.menu}
-                      aria-label={t.menu}
-                      aria-haspopup="menu"
-                      aria-expanded={actionMenu?.id === sale.id}
-                      onClick={(event) => toggleActionMenu(event, sale)}
-                    >
-                      <span aria-hidden="true">•••</span>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!filteredSales.length && <tr><td colSpan="12" className="sales-register-empty">{t.noSales}</td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <PagedList rows={filteredSales} filters={[search]} kind="sale">
+          {(pageRows) => (
+            <div className="sales-register-table-wrap">
+              <table>
+                <thead><tr><th>{t.invoiceNo}</th><th>{t.systemBillNo}</th><th>{t.customer}</th><th>{t.registeredBy}</th><th>{t.items}</th><th>{t.total}</th><th>{t.discount}</th><th>{t.paid}</th><th>{t.due}</th><th>{t.paymentType}</th><th>{t.date}</th><th>{t.actions}</th></tr></thead>
+                <tbody>
+                  {pageRows.map((sale) => (
+                    <tr data-search-kind="sale" data-search-id={sale.id} key={sale.id} className="sales-register-clickable-row" onClick={() => navigate(`/sale-detail/${sale.id}`)} title={t.clickRecord}>
+                      <td><strong>{manualBillNumber(sale)}</strong></td>
+                      <td><strong>{systemBillNumber(sale)}</strong></td>
+                      <td>{sale.customerId ? <a href={`/customer-detail/${encodeURIComponent(sale.customerId)}`} onClick={event=>{event.preventDefault();event.stopPropagation();navigate(`/customer-detail/${encodeURIComponent(sale.customerId)}`)}}>{sale.customerName || customerName(sale.customerId)}</a> : sale.customerName || "—"}</td>
+                      <td>{sale.registeredBy || "—"} {sale.registeredById && <small dir="ltr">#{sale.registeredById}</small>}</td>
+                      <td>{sale.items?.length || 0}</td>
+                      <td>{money(sale.totalAmount)}</td>
+                      <td className="sales-register-discount">{money(saleDiscount(sale))}</td>
+                      <td>{money(sale.paidAmount)}</td>
+                      <td className={numeric(sale.remainingAmount) > 0 ? "sales-register-due" : ""}>{money(sale.remainingAmount)}</td>
+                      <td>{sale.paymentMode === "installment" ? t.installment : t.cash}</td>
+                      <td>
+                        <button type="button" className="sales-register-date-link" onClick={() => setDailyDate(saleDay(sale))} title={t.viewDay}>
+                          {formatDateTime(sale.saleDate || sale.createdAt)}
+                        </button>
+                      </td>
+                      <td className="sales-register-actions-cell">
+                        <button
+                          type="button"
+                          className="sales-register-action-trigger"
+                          title={t.menu}
+                          aria-label={t.menu}
+                          aria-haspopup="menu"
+                          aria-expanded={actionMenu?.id === sale.id}
+                          onClick={(event) => toggleActionMenu(event, sale)}
+                        >
+                          <span aria-hidden="true">•••</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {!filteredSales.length && <tr><td colSpan="12" className="sales-register-empty">{t.noSales}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </PagedList>
       </section>
 
       {dailyDate && createPortal(
@@ -753,26 +759,30 @@ export default function SalesRegister({ currentUser }) {
               <article><span>{t.paid}</span><strong>{money(dailyTotals.paid)}</strong></article>
               <article className={dailyTotals.due > 0 ? "due" : ""}><span>{t.due}</span><strong>{money(dailyTotals.due)}</strong></article>
             </div>
-            <div className="sales-daily-table-wrap">
-              <table>
-                <thead><tr><th>{t.invoiceNo}</th><th>{t.customer}</th><th>{t.items}</th><th>{t.total}</th><th>{t.discount}</th><th>{t.paid}</th><th>{t.due}</th><th>{t.paymentType}</th></tr></thead>
-                <tbody>
-                  {dailySales.map((sale) => (
-                    <tr key={sale.id}>
-                      <td><strong>{sale.invoiceNumber}</strong></td>
-                      <td>{sale.customerId ? <a href={`/customer-detail/${encodeURIComponent(sale.customerId)}`} onClick={event=>{event.preventDefault();event.stopPropagation();navigate(`/customer-detail/${encodeURIComponent(sale.customerId)}`)}}>{sale.customerName || customerName(sale.customerId)}</a> : sale.customerName || "—"}</td>
-                      <td>{sale.items?.length || 0}</td>
-                      <td>{money(sale.totalAmount)}</td>
-                      <td className="sales-register-discount">{money(saleDiscount(sale))}</td>
-                      <td>{money(sale.paidAmount)}</td>
-                      <td className={numeric(sale.remainingAmount) > 0 ? "sales-register-due" : ""}>{money(sale.remainingAmount)}</td>
-                      <td>{sale.paymentMode === "installment" ? t.installment : t.cash}</td>
-                    </tr>
-                  ))}
-                  {!dailySales.length && <tr><td colSpan="8" className="sales-register-empty">{t.noSales}</td></tr>}
-                </tbody>
-              </table>
-            </div>
+            <PagedList rows={dailySales} filters={[dailyDate]}>
+              {(pageRows) => (
+                <div className="sales-daily-table-wrap">
+                  <table>
+                    <thead><tr><th>{t.invoiceNo}</th><th>{t.customer}</th><th>{t.items}</th><th>{t.total}</th><th>{t.discount}</th><th>{t.paid}</th><th>{t.due}</th><th>{t.paymentType}</th></tr></thead>
+                    <tbody>
+                      {pageRows.map((sale) => (
+                        <tr key={sale.id}>
+                          <td><strong>{sale.invoiceNumber}</strong></td>
+                          <td>{sale.customerId ? <a href={`/customer-detail/${encodeURIComponent(sale.customerId)}`} onClick={event=>{event.preventDefault();event.stopPropagation();navigate(`/customer-detail/${encodeURIComponent(sale.customerId)}`)}}>{sale.customerName || customerName(sale.customerId)}</a> : sale.customerName || "—"}</td>
+                          <td>{sale.items?.length || 0}</td>
+                          <td>{money(sale.totalAmount)}</td>
+                          <td className="sales-register-discount">{money(saleDiscount(sale))}</td>
+                          <td>{money(sale.paidAmount)}</td>
+                          <td className={numeric(sale.remainingAmount) > 0 ? "sales-register-due" : ""}>{money(sale.remainingAmount)}</td>
+                          <td>{sale.paymentMode === "installment" ? t.installment : t.cash}</td>
+                        </tr>
+                      ))}
+                      {!dailySales.length && <tr><td colSpan="8" className="sales-register-empty">{t.noSales}</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </PagedList>
           </section>
         </div>,
         document.body

@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import { useAccountStatementFilters } from "../hooks/useAccountStatementFilters";
 import AccountStatementTools from "../components/AccountStatementTools";
 import { partyAccountRows } from "../utils/partyAccounts";
@@ -123,26 +124,30 @@ export default function Receivables() {
           <label className="payables-search"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.search} /></label>
           <AccountStatementTools filters={accountFilters} rows={filteredRows} type="customer"/>
         </div>
-        <div className="payables-table-wrap">
-          <table className="payables-table">
-            <thead><tr><th>{t.customer}</th><th>{t.balanceSide}</th><th>{t.balance}</th><th>{t.currency}</th></tr></thead>
-            <tbody>
-              {filteredRows.map((row) => {
-                const { customer, balance, currency } = row;
-                const name = customer.fullName || customer.companyName || "—";
-                return (
-                  <tr key={`${customer.id}-${currency}`} className="payables-clickable-row" onClick={() => openCustomerLedger(row)}>
-                    <td><div className="payables-supplier-cell"><span className="payables-supplier-icon"><UserRound size={15} /></span><div><strong>{name}</strong>{customer.companyName && customer.companyName !== name && <small>{customer.companyName}</small>}<small className="payables-phone">{customer.phone || "—"}</small></div></div></td>
-                    <td><span className={`receivables-state-pill ${balance > 0 ? "is-ours" : "is-customer"}`}>{balance > 0 ? t.ourReceivable : t.customerReceivable}</span></td>
-                    <td><span className={`payables-balance-pill ${balance < 0 ? "is-customer-credit" : ""}`}>{Math.abs(Number(balance)).toLocaleString("en-US",{maximumFractionDigits:2})}</span></td>
-                    <td><span className="payables-currency-pill">{currency}</span></td>
-                  </tr>
-                );
-              })}
-              {!filteredRows.length && <tr><td colSpan="4" className="payables-empty"><WalletCards size={30} /><strong>{t.noData}</strong><span>{t.settled}</span></td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <PagedList rows={filteredRows} filters={[search, accountFilters.currency, accountFilters.selectedCategory]}>
+          {(pageRows) => (
+            <div className="payables-table-wrap">
+              <table className="payables-table">
+                <thead><tr><th>{t.customer}</th><th>{t.balanceSide}</th><th>{t.balance}</th><th>{t.currency}</th></tr></thead>
+                <tbody>
+                  {pageRows.map((row) => {
+                    const { customer, balance, currency } = row;
+                    const name = customer.fullName || customer.companyName || "—";
+                    return (
+                      <tr key={`${customer.id}-${currency}`} className="payables-clickable-row" onClick={() => openCustomerLedger(row)}>
+                        <td><div className="payables-supplier-cell"><span className="payables-supplier-icon"><UserRound size={15} /></span><div><strong>{name}</strong>{customer.companyName && customer.companyName !== name && <small>{customer.companyName}</small>}<small className="payables-phone">{customer.phone || "—"}</small></div></div></td>
+                        <td><span className={`receivables-state-pill ${balance > 0 ? "is-ours" : "is-customer"}`}>{balance > 0 ? t.ourReceivable : t.customerReceivable}</span></td>
+                        <td><span className={`payables-balance-pill ${balance < 0 ? "is-customer-credit" : ""}`}>{Math.abs(Number(balance)).toLocaleString("en-US",{maximumFractionDigits:2})}</span></td>
+                        <td><span className="payables-currency-pill">{currency}</span></td>
+                      </tr>
+                    );
+                  })}
+                  {!filteredRows.length && <tr><td colSpan="4" className="payables-empty"><WalletCards size={30} /><strong>{t.noData}</strong><span>{t.settled}</span></td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </PagedList>
       </section>
     </div>
   );

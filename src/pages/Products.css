@@ -883,3 +883,18 @@ body[data-theme="neon"].dark-mode .sales-product-inline-delete{
 .sales-product-batch-select .sales-product-master-delete { color:#dc2626; }
 .sales-product-batch-select button:disabled { opacity:.4; cursor:not-allowed; }
 .sales-product-batch-select .sales-product-master-delete:hover:not(:disabled) { background:#fff1f2; border-color:#fecaca; color:#b91c1c; }
+.sales-product-modal .sales-product-batch-card.is-duplicate {
+  border-color: #dc2626;
+  box-shadow: inset 0 0 0 1px #dc2626;
+}
+
+.sales-product-modal .is-duplicate input[aria-invalid="true"] {
+  outline: 1px solid #dc2626;
+}
+
+.sales-product-modal .sales-product-duplicate-message {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-radius: 4px;
+  padding: 4px 6px;
+}

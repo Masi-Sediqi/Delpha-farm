@@ -39,7 +39,6 @@ import appLogo from "./assets/logo.png";
 import Header from "./components/Header";
 import GlobalTableEnhancer from "./components/GlobalTableEnhancer";
 import ConfirmDialogHost from "./components/ConfirmDialogHost";
-import StartupSplash from "./components/StartupSplash";
 import PageLoader, { PageTransition } from "./components/PageLoader";
 import StockBootstrap from "./components/StockBootstrap";
 import ProductMasterDataBootstrap from "./components/ProductMasterDataBootstrap";
@@ -786,9 +785,8 @@ function App() {
 
   return (
     <>
-      <StartupSplash />
-      <StockBootstrap />
-      <ProductMasterDataBootstrap />
+      {currentUser && <StockBootstrap />}
+      {currentUser && <ProductMasterDataBootstrap />}
       {appContent}
       {!currentUser && <ToastHost />}
       {!currentUser && <ConfirmDialogHost />}

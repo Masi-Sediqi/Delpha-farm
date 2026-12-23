@@ -1,4 +1,6 @@
 import { saleInvoicePrintTime } from "../utils/saleInvoicePrintTime";
+import brestonLogo from "../assets/invoice-breston.png";
+import delphaLogo from "../assets/invoice-delpha.png";
 import "./SalesInvoiceReport.css";
 
 const amount = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -39,12 +41,16 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
       const currency = first.billCurrency === "AFN" ? "افغانی" : first.billCurrency;
       return <article className="sales-invoice-document" key={id} dir="rtl">
         <header>
-          <h2>{company.companyName || "APG"}</h2>
-          <div>------</div>
-          {company.companyAddress && <div>آدرس: {company.companyAddress}</div>}
-          {company.companyPhone && <div>شماره تماس: <bdi>{company.companyPhone}</bdi></div>}
-          {company.companyEmail && <div>ایمیل: <bdi>{company.companyEmail}</bdi></div>}
-          <div>( سند فروش )</div>
+          <img src={delphaLogo} alt="Delpha Pharma" width="1600" height="1214" />
+          <div dir="rtl">
+            <h2>{company.companyName || "APG"}</h2>
+            <div>------</div>
+            {company.companyAddress && <div>آدرس: {company.companyAddress}</div>}
+            {company.companyPhone && <div>شماره تماس: <bdi>{company.companyPhone}</bdi></div>}
+            {company.companyEmail && <div>ایمیل: <bdi>{company.companyEmail}</bdi></div>}
+            <div>( سند فروش )</div>
+          </div>
+          <img src={brestonLogo} alt="Breston Pharma India" width="348" height="137" />
         </header>
         <div className="sales-invoice-meta">
           <div className="sales-invoice-customer">
@@ -58,7 +64,7 @@ export default function SalesInvoiceReport({ rows, sales, customers, company, sh
           </dl>
         </div>
         <table>
-          <colgroup>{(showBatchNumbers ? [4,20,9,8,7,7,7,10,10,9,9] : [5,27,11,10,9,10,10,18]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
+          <colgroup>{(showBatchNumbers ? [4,20,9,8,7,7,7,10,10,9,9] : [5,31,11,10,9,8,8,18]).map((width, index) => <col key={index} style={{ width: width + "%" }} />)}</colgroup>
           <thead><tr>{["شماره","نام جنس","کمپنی","تعداد کارتن","مقدار","فیات","تخفیف %","جمله " + currency,...(showBatchNumbers ? ["بچ نمبر","تاریخ تولید","تاریخ انقضا"] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
           <tbody>{lines.map((line, index) => <tr key={line.id}>
             <td>{index + 1}</td><td>{line.productNameDari}{line.productNameEnglish !== "-" && <><br/><bdi>{line.productNameEnglish}</bdi></>}</td>

@@ -1,3 +1,4 @@
+import PagedList from "../components/PagedList";
 import PartySearchSelect from "../components/PartySearchSelect";
 import { createPortal } from "react-dom";
 import { afghanToGregorian, formatAfghanDate } from "../utils/afghanDate";
@@ -441,7 +442,12 @@ export default function Inventory() {
     if (worsensBatchStock(stockMovements, next, affected)) return notify("این تغییر باعث کمبود موجودی در یکی از بچ‌ها می‌شود.", "warning");
     setAdjustSaving(true);
     try {
-      if (await setStockMovements(next, { expectedItems: stockMovements, rebase: false })) {
+      if (await setStockMovements(next, {
+        expectedItems: stockMovements,
+        rebase: false,
+        adjustmentPatch: editingAdjustment?.movements.some((row) => !row.id)
+          ? undefined : { removeIds: editingAdjustment?.movements.map((row) => row.id) || [], movements },
+      })) {
         if (startNew) openAdjustment();
         else setAdjustOpen(false);
         setActiveTab("adjustments");
@@ -463,7 +469,12 @@ export default function Inventory() {
         confirmText: "حذف", cancelText: "انصراف",
       });
       if (!confirmed) return;
-      if (await setStockMovements(next, { expectedItems: stockMovements, rebase: false })) {
+      if (await setStockMovements(next, {
+        expectedItems: stockMovements,
+        rebase: false,
+        adjustmentPatch: record.movements.some((row) => !row.id)
+          ? undefined : { removeIds: record.movements.map((row) => row.id), movements: [] },
+      })) {
         notify("ریکارد اصلاح موجودی حذف شد.", "success");
       } else await reloadStockMovements();
     } finally { setAdjustSaving(false); }
@@ -662,10 +673,21 @@ export default function Inventory() {
 
   const groupName = (product) => groupNameById(productGroups, product.groupId, product.group || "—") || "—";
 
+  const movementsByProduct = useMemo(() => {
+    const grouped = new Map();
+    for (const movement of stockMovements) {
+      const id = String(movement.productId);
+      if (!grouped.has(id)) grouped.set(id, []);
+      grouped.get(id).push(movement);
+    }
+    return grouped;
+  }, [stockMovements]);
+
   const inventoryRows = useMemo(() => products.map((product) => {
-    const stock = getProductStock(stockMovements, product.id, 0);
-    const totals = getProductStockTotals(stockMovements, product.id);
-    const batches = getProductBatchBalances(stockMovements, product.id).filter((batch) => stockNumber(batch.available) !== 0);
+    const movements = movementsByProduct.get(String(product.id)) || [];
+    const stock = getProductStock(movements, product.id, 0);
+    const totals = getProductStockTotals(movements, product.id);
+    const batches = getProductBatchBalances(movements, product.id).filter((batch) => stockNumber(batch.available) !== 0);
     const activeBatches = batches.filter((batch) => stockNumber(batch.available) > 0);
     const nearestExpiry = activeBatches
       .filter((batch) => batch.expiryDate)
@@ -680,7 +702,7 @@ export default function Inventory() {
       manufacturer: manufacturerName(product),
       group: groupName(product),
     };
-  }), [products, stockMovements, manufacturers, productGroups]);
+  }), [products, movementsByProduct, manufacturers, productGroups]);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -723,26 +745,20 @@ export default function Inventory() {
   }))), [filteredRows]);
 
   const movementRows = useMemo(() => {
-    const productMap = new Map(products.map((product) => [String(product.id), product]));
+    const productMap = new Map(inventoryRows.map((row) => [String(row.product.id), row]));
     const q = search.trim().toLowerCase();
     return [...stockMovements]
       .sort((a, b) => String(b.movementDate || b.createdAt || "").localeCompare(String(a.movementDate || a.createdAt || "")))
       .filter((movement) => {
-        const product = productMap.get(String(movement.productId));
-        if (!product) return false;
-        if (statusFilter === "available") {
-          const stock = getProductStock(stockMovements, product.id, 0);
-          if (stock <= 0) return false;
-        }
-        if (statusFilter === "empty") {
-          const stock = getProductStock(stockMovements, product.id, 0);
-          if (stock > 0) return false;
-        }
+        const row = productMap.get(String(movement.productId));
+        if (!row) return false;
+        if (statusFilter === "available" && row.stock <= 0) return false;
+        if (statusFilter === "empty" && row.stock > 0) return false;
         if (!q) return true;
-        return `${product.productName || ""} ${movement.referenceId || ""} ${movement.batchNo || ""}`.toLowerCase().includes(q);
+        return `${row.product.productName || ""} ${movement.referenceId || ""} ${movement.batchNo || ""}`.toLowerCase().includes(q);
       })
-      .map((movement) => ({ ...movement, product: productMap.get(String(movement.productId)) }));
-  }, [products, stockMovements, search, statusFilter]);
+      .map((movement) => ({ ...movement, product: productMap.get(String(movement.productId)).product }));
+  }, [inventoryRows, stockMovements, search, statusFilter]);
 
   return (
     <div className="inventory-page" dir={direction}>
@@ -814,70 +830,78 @@ export default function Inventory() {
         </div>
 
         {activeTab === "adjustments" && (
-          <div id="inventory-adjustment-records" role="tabpanel" aria-label={t.adjustment} className="inventory-table-wrap inventory-adjust-records">
-            <table>
-              <thead><tr><th>{adjustmentText.number}</th><th>{t.movementDate}</th><th>{t.product}</th><th>{adjustmentText.actions}</th></tr></thead>
-              <tbody>
-                {adjustmentRecords.map((record) => (
-                  <tr key={record.key}>
-                    <td><bdi>{record.number || "—"}</bdi></td>
-                    <td>{formatAfghanDate(record.date) || "—"}</td>
-                    <td>
-                      <ul className="inventory-adjust-record-products">
-                        {record.rows.map((row) => {
-                          const product = products.find((item) => String(item.id) === row.productId);
-                          return <li key={row.id}>
-                            <strong>{product?.productName || product?.name || row.productId}</strong>
-                            {row.add > 0 && <span className="inventory-in-number"><bdi>+{row.add.toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> {t.pieces}</span>}
-                            {row.subtract > 0 && <span className="inventory-out-number"><bdi>−{row.subtract.toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> {t.pieces}</span>}
-                            {row.details && <small>{row.details}</small>}
-                          </li>;
-                        })}
-                      </ul>
-                    </td>
-                    <td>
-                      <div className="inventory-adjust-record-actions">
-                        <button type="button" disabled={adjustSaving} onClick={() => openAdjustment(record)}><Pencil size={15} />{adjustmentText.edit}</button>
-                        <button type="button" disabled={adjustSaving} onClick={() => deleteAdjustment(record)}><Trash2 size={15} />{adjustmentText.delete}</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {!adjustmentRecords.length && <tr><td colSpan={4} className="inventory-empty">{adjustmentText.empty}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={adjustmentRecords} filters={[search, statusFilter]}>
+            {(pageRows) => (
+              <div id="inventory-adjustment-records" role="tabpanel" aria-label={t.adjustment} className="inventory-table-wrap inventory-adjust-records">
+                <table>
+                  <thead><tr><th>{adjustmentText.number}</th><th>{t.movementDate}</th><th>{t.product}</th><th>{adjustmentText.actions}</th></tr></thead>
+                  <tbody>
+                    {pageRows.map((record) => (
+                      <tr key={record.key}>
+                        <td><bdi>{record.number || "—"}</bdi></td>
+                        <td>{formatAfghanDate(record.date) || "—"}</td>
+                        <td>
+                          <ul className="inventory-adjust-record-products">
+                            {record.rows.map((row) => {
+                              const product = products.find((item) => String(item.id) === row.productId);
+                              return <li key={row.id}>
+                                <strong>{product?.productName || product?.name || row.productId}</strong>
+                                {row.add > 0 && <span className="inventory-in-number"><bdi>+{row.add.toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> {t.pieces}</span>}
+                                {row.subtract > 0 && <span className="inventory-out-number"><bdi>−{row.subtract.toLocaleString("en-US", { maximumFractionDigits: 2 })}</bdi> {t.pieces}</span>}
+                                {row.details && <small>{row.details}</small>}
+                              </li>;
+                            })}
+                          </ul>
+                        </td>
+                        <td>
+                          <div className="inventory-adjust-record-actions">
+                            <button type="button" disabled={adjustSaving} onClick={() => openAdjustment(record)}><Pencil size={15} />{adjustmentText.edit}</button>
+                            <button type="button" disabled={adjustSaving} onClick={() => deleteAdjustment(record)}><Trash2 size={15} />{adjustmentText.delete}</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                    {!adjustmentRecords.length && <tr><td colSpan={4} className="inventory-empty">{adjustmentText.empty}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         )}
 
         {activeTab === "products" && viewMode === "record" && (
-          <div className="inventory-table-wrap">
-            <table>
-              <thead><tr><th>{t.product}</th><th>{t.cartonSize}</th><th>{t.manufacturer}</th><th>{t.currentStock}</th><th>{t.totalIn}</th><th>{t.totalOut}</th><th>{t.purchaseCurrency}</th><th>{t.purchasePrice}</th><th>{t.salePrice}</th><th>{t.status}</th></tr></thead>
-              <tbody>
-                {filteredRows.length ? filteredRows.map((row) => {
-                  const current = formatQuantityPair(row.stock, row.product, language);
-                  const totalIn = formatQuantityPair(row.totals.quantityIn, row.product, language);
-                  const totalOut = formatQuantityPair(row.totals.quantityOut, row.product, language);
-                  const purchaseCurrency = String(row.product.purchaseCurrency || row.product.unit || "AFN").toUpperCase();
-                  const saleCurrency = String(row.product.saleCurrency || row.product.unit || "AFN").toUpperCase();
-                  return (
-                    <tr key={row.product.id} className="inventory-clickable-row" onClick={() => navigate(`/product-detail/${row.product.id}`)}>
-                      <td><div className="inventory-product-cell"><button type="button" className="inventory-product-report-trigger" aria-label={t.inventoryReport} title={t.inventoryReport} onClick={(event) => openProductReportMenu(event, row.product.id)}><FileSpreadsheet size={16}/></button><span className="inventory-product-mark"><Boxes size={16} /></span><div><strong>{row.product.productName || "—"}</strong><small>{row.product.description || ""}</small></div></div></td>
-                      <td>{row.product.cartonSize || row.product.piecesPerUnit || "—"}</td>
-                      <td className="inventory-manufacturer-cell">{row.manufacturer}</td>
-                      <td><div className="inventory-qty-pair"><strong className={row.stock > 0 ? "inventory-stock-positive" : "inventory-stock-zero"}>{current.mainText} {current.label}</strong><small>{current.piecesText} {t.pieces}</small></div></td>
-                      <td><div className="inventory-qty-pair"><strong>{totalIn.mainText} {totalIn.label}</strong><small>{totalIn.piecesText} {t.pieces}</small></div></td>
-                      <td><div className="inventory-qty-pair"><strong>{totalOut.mainText} {totalOut.label}</strong><small>{totalOut.piecesText} {t.pieces}</small></div></td>
-                      <td>{purchaseCurrency}</td>
-                      <td><div className="inventory-qty-pair"><strong>{Number(row.product.purchasePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><small>{purchaseCurrency}</small></div></td>
-                      <td><div className="inventory-qty-pair"><strong>{Number(row.product.salePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><small>{saleCurrency}</small></div></td>
-                      <td><span className={`inventory-status ${row.stock > 0 ? "is-in" : "is-out"}`}>{row.stock > 0 ? t.inStock : t.noStock}</span></td>
-                    </tr>
-                  );
-                }) : <tr><td colSpan="10" className="inventory-empty">{t.noData}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={filteredRows} filters={[search, statusFilter]}>
+            {(pageRows) => (
+              <div className="inventory-table-wrap">
+                <table>
+                  <thead><tr><th>{t.product}</th><th>{t.cartonSize}</th><th>{t.manufacturer}</th><th>{t.currentStock}</th><th>{t.totalIn}</th><th>{t.totalOut}</th><th>{t.purchaseCurrency}</th><th>{t.purchasePrice}</th><th>{t.salePrice}</th><th>{t.status}</th></tr></thead>
+                  <tbody>
+                    {filteredRows.length ? pageRows.map((row) => {
+                      const current = formatQuantityPair(row.stock, row.product, language);
+                      const totalIn = formatQuantityPair(row.totals.quantityIn, row.product, language);
+                      const totalOut = formatQuantityPair(row.totals.quantityOut, row.product, language);
+                      const purchaseCurrency = String(row.product.purchaseCurrency || row.product.unit || "AFN").toUpperCase();
+                      const saleCurrency = String(row.product.saleCurrency || row.product.unit || "AFN").toUpperCase();
+                      return (
+                        <tr key={row.product.id} className="inventory-clickable-row" onClick={() => navigate(`/product-detail/${row.product.id}`)}>
+                          <td><div className="inventory-product-cell"><button type="button" className="inventory-product-report-trigger" aria-label={t.inventoryReport} title={t.inventoryReport} onClick={(event) => openProductReportMenu(event, row.product.id)}><FileSpreadsheet size={16}/></button><span className="inventory-product-mark"><Boxes size={16} /></span><div><strong>{row.product.productName || "—"}</strong><small>{row.product.description || ""}</small></div></div></td>
+                          <td>{row.product.cartonSize || row.product.piecesPerUnit || "—"}</td>
+                          <td className="inventory-manufacturer-cell">{row.manufacturer}</td>
+                          <td><div className="inventory-qty-pair"><strong className={row.stock > 0 ? "inventory-stock-positive" : "inventory-stock-zero"}>{current.mainText} {current.label}</strong><small>{current.piecesText} {t.pieces}</small></div></td>
+                          <td><div className="inventory-qty-pair"><strong>{totalIn.mainText} {totalIn.label}</strong><small>{totalIn.piecesText} {t.pieces}</small></div></td>
+                          <td><div className="inventory-qty-pair"><strong>{totalOut.mainText} {totalOut.label}</strong><small>{totalOut.piecesText} {t.pieces}</small></div></td>
+                          <td>{purchaseCurrency}</td>
+                          <td><div className="inventory-qty-pair"><strong>{Number(row.product.purchasePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><small>{purchaseCurrency}</small></div></td>
+                          <td><div className="inventory-qty-pair"><strong>{Number(row.product.salePrice || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong><small>{saleCurrency}</small></div></td>
+                          <td><span className={`inventory-status ${row.stock > 0 ? "is-in" : "is-out"}`}>{row.stock > 0 ? t.inStock : t.noStock}</span></td>
+                        </tr>
+                      );
+                    }) : <tr><td colSpan="10" className="inventory-empty">{t.noData}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         )}
 
         {activeTab === "products" && viewMode === "graph" && (
@@ -998,69 +1022,81 @@ export default function Inventory() {
                     </ResponsiveContainer>
                   </div>
                 </div>
-                <div className="inventory-graph-products">
-                  {filteredRows.map((row) => {
-                    const current = formatQuantityPair(row.stock, row.product, language);
-                    const totalIn = formatQuantityPair(row.totals.quantityIn, row.product, language);
-                    const totalOut = formatQuantityPair(row.totals.quantityOut, row.product, language);
-                    const maxValue = Math.max(stockNumber(row.totals.quantityIn), stockNumber(row.totals.quantityOut), stockNumber(row.stock), 1);
-                    return (
-                      <button key={row.product.id} className="inventory-graph-product-card" onClick={() => navigate(`/product-detail/${row.product.id}`)}>
-                        <div className="inventory-graph-product-top"><span className="inventory-product-mark"><Boxes size={16} /></span><div><strong>{row.product.productName || "—"}</strong><small>{row.group} · {row.manufacturer}</small></div><span className={`inventory-status ${row.stock > 0 ? "is-in" : "is-out"}`}>{row.stock > 0 ? t.inStock : t.noStock}</span></div>
-                        <div className="inventory-graph-main-stock"><small>{t.currentStock}</small><strong>{current.mainText} {current.label}</strong><span>{current.piecesText} {t.pieces}</span></div>
-                        <div className="inventory-mini-bars">
-                          <div><span><b>{t.totalIn}</b><em>{totalIn.mainText} {totalIn.label} · {totalIn.piecesText} {t.pieces}</em></span><i><u className="is-in" style={{ width: `${Math.max(3, stockNumber(row.totals.quantityIn) / maxValue * 100)}%` }} /></i></div>
-                          <div><span><b>{t.totalOut}</b><em>{totalOut.mainText} {totalOut.label} · {totalOut.piecesText} {t.pieces}</em></span><i><u className="is-out" style={{ width: `${Math.max(3, stockNumber(row.totals.quantityOut) / maxValue * 100)}%` }} /></i></div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                <PagedList rows={filteredRows} filters={[search, statusFilter]}>
+                  {(pageRows) => (
+                    <div className="inventory-graph-products">
+                      {pageRows.map((row) => {
+                        const current = formatQuantityPair(row.stock, row.product, language);
+                        const totalIn = formatQuantityPair(row.totals.quantityIn, row.product, language);
+                        const totalOut = formatQuantityPair(row.totals.quantityOut, row.product, language);
+                        const maxValue = Math.max(stockNumber(row.totals.quantityIn), stockNumber(row.totals.quantityOut), stockNumber(row.stock), 1);
+                        return (
+                          <button key={row.product.id} className="inventory-graph-product-card" onClick={() => navigate(`/product-detail/${row.product.id}`)}>
+                            <div className="inventory-graph-product-top"><span className="inventory-product-mark"><Boxes size={16} /></span><div><strong>{row.product.productName || "—"}</strong><small>{row.group} · {row.manufacturer}</small></div><span className={`inventory-status ${row.stock > 0 ? "is-in" : "is-out"}`}>{row.stock > 0 ? t.inStock : t.noStock}</span></div>
+                            <div className="inventory-graph-main-stock"><small>{t.currentStock}</small><strong>{current.mainText} {current.label}</strong><span>{current.piecesText} {t.pieces}</span></div>
+                            <div className="inventory-mini-bars">
+                              <div><span><b>{t.totalIn}</b><em>{totalIn.mainText} {totalIn.label} · {totalIn.piecesText} {t.pieces}</em></span><i><u className="is-in" style={{ width: `${Math.max(3, stockNumber(row.totals.quantityIn) / maxValue * 100)}%` }} /></i></div>
+                              <div><span><b>{t.totalOut}</b><em>{totalOut.mainText} {totalOut.label} · {totalOut.piecesText} {t.pieces}</em></span><i><u className="is-out" style={{ width: `${Math.max(3, stockNumber(row.totals.quantityOut) / maxValue * 100)}%` }} /></i></div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </PagedList>
               </>
             ) : <div className="inventory-empty">{t.noData}</div>}
           </div>
         )}
 
         {activeTab === "batches" && (
-          <div className="inventory-table-wrap">
-            <table>
-              <thead><tr><th>{t.product}</th><th>{t.batchNo}</th><th>{t.expiryDate}</th><th>{t.received}</th><th>{t.issued}</th><th>{t.remaining}</th><th>{t.status}</th></tr></thead>
-              <tbody>
-                {batchRows.length ? batchRows.map((row, index) => (
-                  <tr key={`${row.productId}-${row.batchNo}-${index}`} className="inventory-clickable-row" onClick={() => navigate(`/product-detail/${row.productId}`)}>
-                    <td><strong>{row.productName || "—"}</strong></td>
-                    <td><span className="inventory-batch-badge">{row.batchNo || "UNBATCHED"}</span></td>
-                    <td><span className="inventory-date-cell"><CalendarClock size={14} />{formatAfghanDate(row.expiryDate || "—")}</span></td>
-                    <td>{stockNumber(row.quantityIn).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
-                    <td>{stockNumber(row.quantityOut).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
-                    <td><strong>{stockNumber(row.available).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></td>
-                    <td><span className={`inventory-status ${stockNumber(row.available) > 0 ? "is-in" : "is-out"}`}>{stockNumber(row.available) > 0 ? t.inStock : t.noStock}</span></td>
-                  </tr>
-                )) : <tr><td colSpan="7" className="inventory-empty">{t.noBatches}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={batchRows} filters={[search, statusFilter]}>
+            {(pageRows) => (
+              <div className="inventory-table-wrap">
+                <table>
+                  <thead><tr><th>{t.product}</th><th>{t.batchNo}</th><th>{t.expiryDate}</th><th>{t.received}</th><th>{t.issued}</th><th>{t.remaining}</th><th>{t.status}</th></tr></thead>
+                  <tbody>
+                    {batchRows.length ? pageRows.map((row, index) => (
+                      <tr key={`${row.productId}-${row.batchNo}-${index}`} className="inventory-clickable-row" onClick={() => navigate(`/product-detail/${row.productId}`)}>
+                        <td><strong>{row.productName || "—"}</strong></td>
+                        <td><span className="inventory-batch-badge">{row.batchNo || "UNBATCHED"}</span></td>
+                        <td><span className="inventory-date-cell"><CalendarClock size={14} />{formatAfghanDate(row.expiryDate || "—")}</span></td>
+                        <td>{stockNumber(row.quantityIn).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                        <td>{stockNumber(row.quantityOut).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                        <td><strong>{stockNumber(row.available).toLocaleString("en-US", { maximumFractionDigits: 2 })}</strong></td>
+                        <td><span className={`inventory-status ${stockNumber(row.available) > 0 ? "is-in" : "is-out"}`}>{stockNumber(row.available) > 0 ? t.inStock : t.noStock}</span></td>
+                      </tr>
+                    )) : <tr><td colSpan="7" className="inventory-empty">{t.noBatches}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         )}
 
         {activeTab === "movements" && (
-          <div className="inventory-table-wrap">
-            <table>
-              <thead><tr><th>{t.movementDate}</th><th>{t.product}</th><th>{t.movementType}</th><th>{t.reference}</th><th>{t.batchNo}</th><th>{t.stockIn}</th><th>{t.stockOut}</th></tr></thead>
-              <tbody>
-                {movementRows.length ? movementRows.map((row) => (
-                  <tr key={row.id || `${row.referenceType}-${row.referenceId}-${row.productId}-${row.batchNo || ""}`}>
-                    <td>{formatAfghanDate(row.movementDate || row.createdAt?.slice?.(0, 10) || "—")}</td>
-                    <td><strong>{row.product?.productName || "—"}</strong></td>
-                    <td><span className={`inventory-movement-type ${stockNumber(row.quantityIn) > 0 ? "is-in" : "is-out"}`}>{stockNumber(row.quantityIn) > 0 ? <ArrowDownToLine size={14} /> : <ArrowUpFromLine size={14} />}{t[movementLabelKey(row.referenceType)]}</span></td>
-                    <td>{row.referenceId || "—"}</td>
-                    <td>{row.batchNo || "—"}</td>
-                    <td className="inventory-in-number">{stockNumber(row.quantityIn) ? stockNumber(row.quantityIn).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</td>
-                    <td className="inventory-out-number">{stockNumber(row.quantityOut) ? stockNumber(row.quantityOut).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</td>
-                  </tr>
-                )) : <tr><td colSpan="7" className="inventory-empty">{t.noMovements}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+          <PagedList rows={movementRows} filters={[search, statusFilter]}>
+            {(pageRows) => (
+              <div className="inventory-table-wrap">
+                <table>
+                  <thead><tr><th>{t.movementDate}</th><th>{t.product}</th><th>{t.movementType}</th><th>{t.reference}</th><th>{t.batchNo}</th><th>{t.stockIn}</th><th>{t.stockOut}</th></tr></thead>
+                  <tbody>
+                    {movementRows.length ? pageRows.map((row) => (
+                      <tr key={row.id || `${row.referenceType}-${row.referenceId}-${row.productId}-${row.batchNo || ""}`}>
+                        <td>{formatAfghanDate(row.movementDate || row.createdAt?.slice?.(0, 10) || "—")}</td>
+                        <td><strong>{row.product?.productName || "—"}</strong></td>
+                        <td><span className={`inventory-movement-type ${stockNumber(row.quantityIn) > 0 ? "is-in" : "is-out"}`}>{stockNumber(row.quantityIn) > 0 ? <ArrowDownToLine size={14} /> : <ArrowUpFromLine size={14} />}{t[movementLabelKey(row.referenceType)]}</span></td>
+                        <td>{row.referenceId || "—"}</td>
+                        <td>{row.batchNo || "—"}</td>
+                        <td className="inventory-in-number">{stockNumber(row.quantityIn) ? stockNumber(row.quantityIn).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</td>
+                        <td className="inventory-out-number">{stockNumber(row.quantityOut) ? stockNumber(row.quantityOut).toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</td>
+                      </tr>
+                    )) : <tr><td colSpan="7" className="inventory-empty">{t.noMovements}</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </PagedList>
         )}
       </section>
     </div>

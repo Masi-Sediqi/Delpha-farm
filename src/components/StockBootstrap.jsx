@@ -117,7 +117,14 @@ export default function StockBootstrap() {
       });
     });
 
-    Promise.resolve(setStockMovements(migrated)).then((saved) => {
+    if (!migrated.length) {
+      running.current = false;
+      return;
+    }
+    Promise.resolve(setStockMovements(migrated, {
+      expectedItems: stockMovements,
+      rebase: false,
+    })).then((saved) => {
       if (saved) localStorage.setItem(migrationKey, "1");
     }).finally(() => {
       running.current = false;

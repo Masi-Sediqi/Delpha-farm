@@ -1,6 +1,8 @@
+import PagedList from "../components/PagedList";
 import DecimalInput from "../components/DecimalInput";
 import { useSearchResultReset } from "../hooks/useSearchResultReset";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { saveCustomerRecord } from "../utils/browserStorage";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { Building2, Check, Edit3, MapPin, Phone, Plus, Search, Trash2, UserRound, X } from "lucide-react";
@@ -251,11 +253,13 @@ export default function CustomersRegistry({ modalOnly = false, onClose, onSaved,
   const language = localStorage.getItem("afghan-power-language") || "en";
   const t = labelsByLanguage[language] || labelsByLanguage.en;
   const isRtl = rtlLanguages.has(language);
-  const [customers, setCustomers] = useJsonCollection("customerRegistry");
+  const [customers, setCustomers, reloadCustomers] = useJsonCollection("customerRegistry");
   const [customerCategories, setCustomerCategories] = useJsonCollection("customerCategories");
   const [query, setQuery] = useState("");
   useSearchResultReset(setQuery);
   const [isOpen, setIsOpen] = useState(modalOnly);
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const customerSaveInProgress = useRef(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(() => ({ ...blankForm, currency: initialCurrency }));
   const [fieldErrors, setFieldErrors] = useState({});
@@ -303,6 +307,7 @@ export default function CustomersRegistry({ modalOnly = false, onClose, onSaved,
   };
 
   const closeModal = () => {
+    if (customerSaveInProgress.current) return;
     setIsOpen(false);
     setFieldErrors({});
     onClose?.();
@@ -330,6 +335,7 @@ export default function CustomersRegistry({ modalOnly = false, onClose, onSaved,
 
   const saveCustomer = async (event) => {
     event.preventDefault();
+    if (customerSaveInProgress.current) return;
     const nextErrors = {};
     if (!form.fullName.trim()) nextErrors.fullName = t.fullNameRequired;
     if (!form.phone.trim()) nextErrors.phone = t.phoneRequired;
@@ -366,16 +372,23 @@ export default function CustomersRegistry({ modalOnly = false, onClose, onSaved,
       updatedAt: new Date().toISOString(),
     };
 
-    const savedRecord = { ...record, id: editingId || `CUS-${Date.now()}`, createdAt: new Date().toISOString() };
-    const ok = await setCustomers((current) => {
-      if (editingId) return current.map((item) => (item.id === editingId ? { ...item, ...record } : item));
-      return [savedRecord, ...current];
-    });
-    if (ok !== false) {
-      notify(t.saved, "success", { silent: true });
-      onSaved?.(savedRecord);
-      closeModal();
+    const previous = customers.find(item => item.id === editingId);
+    const savedRecord = { ...previous, ...record, id: editingId || `CUS-${crypto.randomUUID()}`, createdAt: previous?.createdAt || new Date().toISOString() };
+    customerSaveInProgress.current = true;
+    setSavingCustomer(true);
+    try {
+      await saveCustomerRecord(savedRecord, Boolean(editingId), customers);
+    } catch (error) {
+      notify(error.message, "error");
+      void reloadCustomers();
+      return;
+    } finally {
+      customerSaveInProgress.current = false;
+      setSavingCustomer(false);
     }
+    closeModal();
+    onSaved?.(savedRecord);
+    notify(t.saved, "success", { silent: true });
   };
 
   const removeCustomer = async (item) => {
@@ -407,49 +420,53 @@ export default function CustomersRegistry({ modalOnly = false, onClose, onSaved,
       <div className="customer-registry-toolbar">
         <div className="customer-search-box">
           <Search size={18} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} />
+          <input value={query} onChange={(e) => { setQuery(e.target.value); }} placeholder={t.search} />
         </div>
         <div className="customer-count"><UsersIcon /> <strong>{customers.length}</strong> {t.count}</div>
       </div>
 
       <div className="customer-table-card">
-        <div className="customer-table-wrap">
-          <table className="customer-table">
-            <thead>
-              <tr>
-                <th>{t.customer}</th>
-                <th>{t.contact}</th>
-                <th>{t.location}</th>
-                <th>{t.balance}</th>
-                <th>{t.status}</th>
-                <th>{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((item) => (
-                <tr data-search-kind="customer" data-search-id={item.id} key={item.id} className="customer-clickable-row" onClick={() => navigate(`/customer-detail/${encodeURIComponent(item.id)}`)}>
-                  <td>
-                    <div className="customer-name-cell">
-                      <span className="customer-avatar"><UserRound size={18} /></span>
-                      <div><strong>{item.fullName}</strong><small>{[item.companyName, item.categoryName].filter(Boolean).join(" · ") || "—"}</small></div>
-                    </div>
-                  </td>
-                  <td><strong>{item.phone}</strong></td>
-                  <td>{item.address || "—"}</td>
-                  <td>{Number(item.openingBalance || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
-                  <td><span className={`customer-status ${item.status}`}>{item.status === "inactive" ? t.inactive : t.active}</span></td>
-                  <td>
-                    <div className="customer-row-actions">
-                      <button type="button" onClick={(e) => { e.stopPropagation(); openEdit(item); }} aria-label="Edit"><Edit3 size={16} /></button>
-                      <button type="button" onClick={(e) => { e.stopPropagation(); removeCustomer(item); }} aria-label="Delete"><Trash2 size={16} /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!filtered.length && <tr><td className="customer-empty" colSpan="6">{t.empty}</td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <PagedList rows={filtered} filters={[query]} kind="customer">
+          {(pageRows) => (
+            <div className="customer-table-wrap">
+              <table className="customer-table">
+                <thead>
+                  <tr>
+                    <th>{t.customer}</th>
+                    <th>{t.contact}</th>
+                    <th>{t.location}</th>
+                    <th>{t.balance}</th>
+                    <th>{t.status}</th>
+                    <th>{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((item) => (
+                    <tr data-search-kind="customer" data-search-id={item.id} key={item.id} className="customer-clickable-row" onClick={() => navigate(`/customer-detail/${encodeURIComponent(item.id)}`)}>
+                      <td>
+                        <div className="customer-name-cell">
+                          <span className="customer-avatar"><UserRound size={18} /></span>
+                          <div><strong>{item.fullName}</strong><small>{[item.companyName, item.categoryName].filter(Boolean).join(" · ") || "—"}</small></div>
+                        </div>
+                      </td>
+                      <td><strong>{item.phone}</strong></td>
+                      <td>{item.address || "—"}</td>
+                      <td>{Number(item.openingBalance || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                      <td><span className={`customer-status ${item.status}`}>{item.status === "inactive" ? t.inactive : t.active}</span></td>
+                      <td>
+                        <div className="customer-row-actions">
+                          <button type="button" onClick={(e) => { e.stopPropagation(); openEdit(item); }} aria-label="Edit"><Edit3 size={16} /></button>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); removeCustomer(item); }} aria-label="Delete"><Trash2 size={16} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {!filtered.length && <tr><td className="customer-empty" colSpan="6">{t.empty}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </PagedList>
       </div>
 
 
@@ -515,7 +532,7 @@ export default function CustomersRegistry({ modalOnly = false, onClose, onSaved,
 
               <div className="customer-modal-footer">
                 <button type="button" className="customer-secondary-btn" onClick={closeModal}>{t.cancel}</button>
-                <button type="submit" className="customer-primary-btn">{editingId ? t.update : t.save}</button>
+                <button type="submit" className="customer-primary-btn" disabled={savingCustomer}>{editingId ? t.update : t.save}</button>
               </div>
             </form>
           </section>

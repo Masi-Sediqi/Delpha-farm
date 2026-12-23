@@ -1,4 +1,4 @@
-const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const equal = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const key = (row) => row && typeof row === "object" && row.id != null ? `id:${row.id}` : `value:${JSON.stringify(row)}`;
 const index = (rows) => new Map((rows || []).map(row => [key(row), row]));
 

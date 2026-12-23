@@ -1,3 +1,6 @@
+import { exportBackup, openBackup, reviewAccounts, restoreAccounts } from "./systemBackup.js";
+import { applyPurchasePatch, purchaseCollections } from "../src/utils/purchasePatch.js";
+import { applyCollectionPatch } from "../src/utils/collectionPatch.js";
 import { canReadSalesDependency, projectSalesDependency } from "./saleReadPermission.js";
 import { authorizeSaleBatch } from "./saleBatchPermission.js";
 import { preserveOpeningPieces, updateProductDetails } from "../src/utils/productDetails.js";
@@ -51,7 +54,7 @@ app.use(cors({
   },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   credentials: true,
-  allowedHeaders: ["Content-Type", "X-File-Name", "Authorization", "If-Match", "Cache-Control", "X-Admin-Password"],
+  allowedHeaders: ["Content-Type", "X-File-Name", "Authorization", "If-Match", "Cache-Control", "X-Admin-Password", "X-Backup-Key"],
 }));
 app.use("/api/import/access", express.raw({ type: "application/octet-stream", limit: "100mb" }));
 app.use(express.json({ limit: "50mb" }));
@@ -639,9 +642,11 @@ app.get("/api/collections/:name", async (request, response, next) => {
     return response.json({ name: request.params.name, items: record.items, revision, updatedAt: record.updatedAt });
   }
   try {
+    const cachedRevision = request.get("If-None-Match")?.match(/^"(\d+)"$/)?.[1] || null;
     const result = await pool.query(
-      "SELECT name, items, revision, updated_at AS \"updatedAt\" FROM app_collections WHERE name = $1",
-      [request.params.name]
+      `SELECT name, CASE WHEN revision::text = $2 THEN NULL ELSE items END AS items,
+        revision, updated_at AS "updatedAt" FROM app_collections WHERE name = $1`,
+      [request.params.name, cachedRevision]
     );
     if (!result.rowCount) return response.status(404).json({ error: "Collection not found." });
     const revision = String(result.rows[0].revision);
@@ -734,12 +739,41 @@ function productDetailsEdit(beforeItems, afterItems) {
 // Commit changes to invoices, product details, and their related stock together.
 // Delegated product edits are checked against the locked product and stock rows.
 app.post("/api/collections/atomic-batch", async (request, response, next) => {
-  const submittedChanges = request.body?.changes;
+  const salePatch = request.body?.salePatch;
+  if (salePatch && (!salePatch.sale || typeof salePatch.sale.id !== "string" ||
+      !Array.isArray(salePatch.movements) || !rowsById(salePatch.movements) ||
+      salePatch.movements.some(row => row.referenceType !== "sale" || String(row.referenceId) !== salePatch.sale.id))) {
+    return response.status(400).json({ error: "Invalid sale update." });
+  }
+  const patch = request.body?.purchasePatch;
+  if (patch) {
+    const { purchase, details, movements, editing } = patch;
+    if (salePatch || typeof editing !== "boolean" || typeof purchase?.id !== "string" || !purchase.id ||
+        typeof purchase.currency !== "string" || typeof purchase.saleCurrency !== "string" ||
+        !rowsById(details) || !details.length || !rowsById(movements) || movements.length !== details.length ||
+        details.some((row, i) => {
+          const movement = movements[i];
+          return row.purchaseId !== purchase.id || row.productId == null ||
+            movement.referenceType !== "purchase" || movement.referenceId !== purchase.id ||
+            movement.productId !== row.productId || movement.quantityIn !== row.quantity ||
+            !(Number.isFinite(row.quantity) && row.quantity > 0) ||
+            !Number.isSafeInteger(row.cartonUnitsPerUnit) || row.cartonUnitsPerUnit <= 0 ||
+            ![row.purchasePrice, row.salePrice].every(price => Number.isFinite(Number(price)) && Number(price) > 0);
+        })) {
+      return response.status(400).json({ error: "Invalid purchase update." });
+    }
+  }
+  const submittedChanges = patch ? purchaseCollections.map(name => ({
+    name, items: [], revision: patch.revisions?.[name],
+  })) : salePatch ? [
+    { name: "salesRegister", items: [], revision: salePatch.salesRevision },
+    { name: "stockMovements", items: [], revision: salePatch.stockRevision },
+  ] : request.body?.changes;
   const changes = Array.isArray(submittedChanges) ? [...submittedChanges] : null;
   const permitted = new Set(["salesRegister", "purchases", "purchaseItems", "stockMovements", "products", "saleReturns", "saleReturnItems", "partyCashTransactions", "trashPurchases"]);
   if (!Array.isArray(changes) || changes.length < 1 || changes.length > 4 ||
       changes.some((change) => !change || typeof change !== "object" ||
-        !permitted.has(change.name) || !Array.isArray(change.items) ||
+        !permitted.has(change.name) || (!Array.isArray(change.items) && !change.collectionPatch) ||
         !Number.isSafeInteger(change.revision) || change.revision < 0) ||
       new Set(changes.map((change) => change.name)).size !== changes.length) {
     return response.status(400).json({ error: "Invalid atomic batch." });
@@ -770,8 +804,46 @@ app.post("/api/collections/atomic-batch", async (request, response, next) => {
     const results = {};
     const trashChanges = [];
     for (const change of changes) {
-      const previous = await client.query("SELECT items FROM app_collections WHERE name=$1 FOR UPDATE", [change.name]);
-      trashChanges.push({ name: change.name, before: previous.rows[0]?.items || [], after: change.items });
+      const previous = await client.query("SELECT items,revision FROM app_collections WHERE name=$1 FOR UPDATE", [change.name]);
+      const before = previous.rows[0]?.items || [];
+      if (Number(previous.rows[0]?.revision || 0) !== change.revision) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "Concurrent change. Reload before saving." });
+      }
+      if (change.collectionPatch) {
+        change.items = applyCollectionPatch(before, change.collectionPatch);
+        if (!change.items) {
+          await client.query("ROLLBACK");
+          return response.status(422).json({ error: "Invalid collection changes." });
+        }
+      }
+      if (salePatch) {
+        const id = salePatch.sale.id;
+        if (change.name === "salesRegister") {
+          const exists = before.some(row => String(row.id) === id);
+          if (exists !== salePatch.editing) {
+            await client.query("ROLLBACK");
+            return response.status(409).json({ error: "Sale changed. Reload before saving." });
+          }
+          const original = before.find(row => String(row.id) === id);
+          salePatch.sale.registeredById = original ? original.registeredById : request.authUser.id;
+          salePatch.sale.registeredBy = original ? original.registeredBy : request.authUser.fullName;
+          change.items = exists ? before.map(row => String(row.id) === id ? salePatch.sale : row) : [salePatch.sale, ...before];
+        } else {
+          change.items = [...salePatch.movements, ...before.filter(row => row.referenceType !== "sale" || String(row.referenceId) !== id)];
+        }
+      }
+      trashChanges.push({ name: change.name, before, after: change.items });
+    }
+    if (patch) {
+      const before = Object.fromEntries(trashChanges.map(change => [change.name, change.before]));
+      const updated = applyPurchasePatch(before, patch);
+      if (!updated) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "Purchase changed. Reload before saving." });
+      }
+      for (const change of changes) change.items = updated[change.name];
+      for (const change of trashChanges) change.after = updated[change.name];
     }
     if (saleBatch && !isFullAdmin(request.authUser) && !authorizeSaleBatch(request.authUser, trashChanges)) {
       await client.query("ROLLBACK");
@@ -794,29 +866,32 @@ app.post("/api/collections/atomic-batch", async (request, response, next) => {
     let protectedDeletion = false;
     for (const change of changes) {
       if (!protectedDeletionCollections.has(change.name)) continue;
-      const previous = await client.query("SELECT items FROM app_collections WHERE name=$1 FOR UPDATE", [change.name]);
-      if (removesProtectedRecords(change.name, previous.rows[0]?.items || [], change.items)) protectedDeletion = true;
+      const previous = trashChanges.find(entry => entry.name === change.name);
+      if (removesProtectedRecords(change.name, previous.before, change.items)) protectedDeletion = true;
     }
     if (protectedDeletion && !(await verifyAdminDeletion(request, response))) { await client.query("ROLLBACK"); return; }
     for (const change of [...changes].sort((a,b) => a.name.localeCompare(b.name))) {
+      const returning = patch || change.collectionPatch ? "revision" : 'name,items,revision,updated_at AS "updatedAt"';
       let result;
       if (change.revision === 0) {
         result = await client.query(`INSERT INTO app_collections(name,items,revision)
           VALUES($1,$2::jsonb,1) ON CONFLICT(name) DO NOTHING
-          RETURNING name,items,revision,updated_at AS "updatedAt"`,
+          RETURNING ${returning}`,
           [change.name, JSON.stringify(change.items)]);
       } else {
         result = await client.query(`UPDATE app_collections SET items=$2::jsonb,
           revision=revision+1, updated_at=NOW()
           WHERE name=$1 AND revision=$3::bigint
-          RETURNING name,items,revision,updated_at AS "updatedAt"`,
+          RETURNING ${returning}`,
           [change.name, JSON.stringify(change.items), change.revision]);
       }
       if (!result.rowCount) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: `Concurrent change in ${change.name}. Reload and retry without losing your form.` });
       }
-      if (canReadCollection(request.authUser, change.name) || (saleBatch && change.name === "stockMovements" && canReadSalesDependency(request.authUser, change.name))) results[change.name] = result.rows[0];
+      if (canReadCollection(request.authUser, change.name) || (saleBatch && change.name === "stockMovements" && canReadSalesDependency(request.authUser, change.name))) {
+        results[change.name] = (patch || salePatch) ? { revision: result.rows[0].revision } : result.rows[0];
+      }
     }
     await archiveRemovals(client, trashChanges);
     await client.query("COMMIT");
@@ -829,11 +904,19 @@ app.post("/api/collections/atomic-batch", async (request, response, next) => {
 
 app.put("/api/collections/:name", async (request, response, next) => {
   const name = request.params.name;
+  const customerRecord = name === "customerRegistry" && !localStorageMode ? request.body?.record : null;
+  const adjustmentPatch = name === "stockMovements" && !localStorageMode ? request.body?.adjustmentPatch : null;
+  const collectionPatch = !customerRecord && !adjustmentPatch && !localStorageMode ? request.body?.collectionPatch : null;
+  if (adjustmentPatch && (!Array.isArray(adjustmentPatch.removeIds) ||
+      adjustmentPatch.removeIds.some(id => !id || !["string", "number"].includes(typeof id)) ||
+      new Set(adjustmentPatch.removeIds).size !== adjustmentPatch.removeIds.length ||
+      !rowsById(adjustmentPatch.movements) ||
+      adjustmentPatch.movements.some(row => row.referenceType !== "adjustment"))) {
+    return response.status(400).json({ error: "Invalid inventory adjustment." });
+  }
   if (["purchaseReturns", "purchaseReturnItems"].includes(name)) return response.status(410).json({ error: "Purchase returns have been removed." });
-  if (!Array.isArray(request.body?.items)) return response.status(400).json({ error: "items must be an array." });
-  if (name === "partyCashTransactions") {
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kabul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-    if (request.body.items.some(row => row && typeof row.date === "string" && row.date.slice(0, 10) > today)) return response.status(422).json({ error: "Future journal dates are not allowed." });
+  if (customerRecord ? typeof customerRecord.id !== "string" || !customerRecord.id : !adjustmentPatch && !collectionPatch && !Array.isArray(request.body?.items)) {
+    return response.status(400).json({ error: "Invalid collection data." });
   }
   const match = String(request.get("If-Match") || "").match(/^"(\d+)"$/);
   if (!match) return response.status(428).json({ error: "If-Match revision is required." });
@@ -858,17 +941,62 @@ app.put("/api/collections/:name", async (request, response, next) => {
     const previous = await client.query("SELECT items,revision FROM app_collections WHERE name=$1 FOR UPDATE", [name]);
     const before = previous.rows[0]?.items || [];
     if (Number(previous.rows[0]?.revision || 0) !== revision) { await client.query("ROLLBACK"); return response.status(409).json({ error: "Collection changed on the server. Reload before saving." }); }
+    if (collectionPatch) {
+      request.body.items = applyCollectionPatch(before, collectionPatch);
+      if (!request.body.items) {
+        await client.query("ROLLBACK");
+        return response.status(422).json({ error: "Invalid collection changes." });
+      }
+    }
+    if (name === "partyCashTransactions") {
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kabul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      if (request.body.items.some(row => row && typeof row.date === "string" && row.date.slice(0, 10) > today)) {
+        await client.query("ROLLBACK");
+        return response.status(422).json({ error: "Future journal dates are not allowed." });
+      }
+    }
+    let adjustmentRemovals;
+    if (adjustmentPatch) {
+      const removeIds = new Set(adjustmentPatch.removeIds);
+      const newIds = new Set(adjustmentPatch.movements.map(row => String(row.id)));
+      adjustmentRemovals = before.filter(row => row.referenceType === "adjustment" && removeIds.has(row.id));
+      const remaining = before.filter(row => row.referenceType !== "adjustment" || !removeIds.has(row.id));
+      if (adjustmentRemovals.length !== removeIds.size || remaining.some(row => newIds.has(String(row.id)))) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "Inventory adjustment changed. Reload before saving." });
+      }
+      request.body.items = [...remaining, ...adjustmentPatch.movements];
+    }
+    if (customerRecord) {
+      const id = customerRecord.id;
+      const existing = before.find(row => String(row.id) === id);
+      if (Boolean(existing) !== request.body.editing) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "Customer changed. Reload before saving." });
+      }
+      request.body.items = existing
+        ? before.map(row => String(row.id) === id ? customerRecord : row)
+        : [customerRecord, ...before];
+    }
+    // A stale migration must never clear opening balances on login.
+    if (name === "stockMovements" && !request.body.items.length && before.some(row => row.referenceType === "opening")) {
+      await client.query("ROLLBACK");
+      return response.status(409).json({ error: "Cannot clear opening stock. Reload inventory." });
+    }
     if (request.permissionModule && !(name === "settings"
       ? request.body.items.length === 1 && request.body.items[0] && typeof request.body.items[0] === "object" && !Array.isArray(request.body.items[0]) && hasPermission(request.authUser, "settings", "edit")
       : actionAllowedOnChanges(request.authUser, request.permissionModule, name, before, request.body.items))) { await client.query("ROLLBACK"); return response.status(403).json({ error: "Create, edit or delete permission denied for this operation." }); }
     if (removesProtectedRecords(name, before, request.body.items) && !(await verifyAdminDeletion(request, response))) { await client.query("ROLLBACK"); return; }
+    const returning = customerRecord || adjustmentPatch || collectionPatch ? "revision" : 'name,items,revision,updated_at AS "updatedAt"';
     const result = revision === 0
       ? await client.query(`INSERT INTO app_collections(name,items,revision) VALUES($1,$2::jsonb,1)
-          ON CONFLICT(name) DO NOTHING RETURNING name,items,revision,updated_at AS "updatedAt"`, [name,JSON.stringify(request.body.items)])
+          ON CONFLICT(name) DO NOTHING RETURNING ${returning}`, [name,JSON.stringify(request.body.items)])
       : await client.query(`UPDATE app_collections SET items=$2::jsonb,revision=revision+1,updated_at=NOW()
-          WHERE name=$1 AND revision=$3::bigint RETURNING name,items,revision,updated_at AS "updatedAt"`, [name,JSON.stringify(request.body.items),revision]);
+          WHERE name=$1 AND revision=$3::bigint RETURNING ${returning}`, [name,JSON.stringify(request.body.items),revision]);
     if (!result.rowCount) { await client.query("ROLLBACK"); return response.status(409).json({ error: "Collection changed on the server. Reload before saving." }); }
-    await archiveRemovals(client, [{ name, before, after: request.body.items }]);
+    await archiveRemovals(client, [{
+      name, before: adjustmentRemovals || before, after: adjustmentPatch?.movements || request.body.items,
+    }]);
     await client.query("COMMIT");
     response.json(result.rows[0]);
   } catch (error) { await client.query("ROLLBACK").catch(() => {}); next(error); }
@@ -876,7 +1004,15 @@ app.put("/api/collections/:name", async (request, response, next) => {
 });
 
 // Safe import: never overwrite an existing record with different content.
-function inspectImport(current, incoming) {
+const backupFormat = "delpha-collections-v1";
+app.post("/api/admin/backup/export", requireSession, requireAdmin, async (request, response, next) => {
+  try {
+    const file = await exportBackup(pool, request.body?.password);
+    response.set("Cache-Control", "no-store").attachment("delpha-backup.json").type("json").send(file);
+  } catch (error) { next(error); }
+});
+
+function inspectImport(current, incoming, backup = false) {
   const report = {};
   const conflicts = [];
   const merged = {};
@@ -885,6 +1021,16 @@ function inspectImport(current, incoming) {
       throw Object.assign(new Error(`Invalid import collection: ${name}`), { status: 422 });
     }
     const existing = Array.isArray(current[name]) ? current[name] : [];
+    // Settings and some legacy lists have no stable row IDs. Never guess a merge.
+    if (backup && [items, existing].some(list => list.some(item => item?.id == null))) {
+      const conflict = existing.length && items.length && !isDeepStrictEqual(existing, items);
+      if (conflict) conflicts.push({ collection: name, id: null });
+      const added = existing.length ? 0 : items.length;
+      merged[name] = existing.length ? existing : items;
+      report[name] = { source: items.length, existing: existing.length, added,
+        unchanged: conflict || added ? 0 : items.length, conflicts: conflict ? items.length : 0, total: merged[name].length };
+      continue;
+    }
     const indexed = new Map();
     for (const item of existing) {
       if (!item || typeof item !== "object" || item.id == null) {
@@ -904,7 +1050,7 @@ function inspectImport(current, incoming) {
       }
       incomingIds.add(id);
       if (indexed.has(id)) {
-        if (JSON.stringify(indexed.get(id)) !== JSON.stringify(item)) {
+        if (!isDeepStrictEqual(indexed.get(id), item)) {
           if (conflicts.length < 20) conflicts.push({ collection: name, id });
         } else unchanged += 1;
       } else { indexed.set(id, item); added += 1; }
@@ -914,17 +1060,24 @@ function inspectImport(current, incoming) {
   }
   return { report, conflicts, merged };
 }
-async function importIntoPostgres(incoming, sourceName, preview) {
+async function importIntoPostgres(incoming, sourceName, preview, snapshot = null) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    // Serialize imports with other imports. Collection updates are protected by row locks.
+    const backup = sourceName === backupFormat;
+    // Prevent concurrent creation of a missing collection during a restore.
     await client.query("SELECT pg_advisory_xact_lock(71093451)");
     const names = Object.keys(incoming).sort();
-    if (!names.length) throw Object.assign(new Error("No importable collections."), { status: 422 });
-    const allRows = await client.query("SELECT name, items FROM app_collections ORDER BY name FOR UPDATE");
+    if (!names.length && !snapshot) throw Object.assign(new Error("No importable collections."), { status: 422 });
+    if (snapshot && !preview) {
+      await client.query("SELECT pg_advisory_xact_lock(706251)");
+      await client.query("LOCK TABLE delpha_users, app_trash IN SHARE ROW EXCLUSIVE MODE");
+    }
+    if (backup && !preview) await client.query("LOCK TABLE app_collections IN SHARE ROW EXCLUSIVE MODE");
+    const allRows = await client.query("SELECT name, items FROM app_collections ORDER BY name" + (preview ? "" : " FOR UPDATE"));
     const current = Object.fromEntries(allRows.rows.map((r) => [r.name, r.items]));
-    const review = inspectImport(current, incoming);
+    const review = inspectImport(current, incoming, backup);
+    const additions = snapshot ? await reviewAccounts(client, snapshot, review, validatedPermissions) : null;
     if (preview) {
       await client.query("ROLLBACK");
       return { ok: true, preview: true, report: review.report, conflicts: review.conflicts };
@@ -933,8 +1086,13 @@ async function importIntoPostgres(incoming, sourceName, preview) {
       await client.query("ROLLBACK");
       return { ok: false, conflict: true, report: review.report, conflicts: review.conflicts };
     }
+    if (!Object.values(review.report).some(row => row.added)) {
+      await client.query("ROLLBACK");
+      return { ok: true, report: review.report, conflicts: [] };
+    }
     // Transactional snapshot before any modification.
     await client.query("INSERT INTO app_import_backups (source_name, collections) VALUES ($1, $2::jsonb)", [sourceName, JSON.stringify(current)]);
+    if (additions) await restoreAccounts(client, additions);
     for (const name of names) {
       if (!review.report[name].added) continue;
       await client.query(`INSERT INTO app_collections(name, items, revision)
@@ -949,6 +1107,22 @@ async function importIntoPostgres(incoming, sourceName, preview) {
     throw error;
   } finally { client.release(); }
 }
+app.post("/api/admin/backup", requireSession, requireAdmin, async (request, response, next) => {
+  try {
+    const snapshot = request.body?.format === backupFormat ? null :
+      await openBackup(request.body, decodeURIComponent(request.get("X-Backup-Key") || ""));
+    const { collections } = snapshot || request.body;
+    if (!collections || typeof collections !== "object" || Array.isArray(collections) ||
+        (!snapshot && !Object.keys(collections).length) || Object.entries(collections).some(([name, rows]) =>
+          Object.hasOwn(Object.prototype, name) || !Array.isArray(rows) ||
+          rows.some(row => !row || typeof row !== "object" || Array.isArray(row)))) {
+      return response.status(422).json({ error: "Invalid backup." });
+    }
+    const result = await importIntoPostgres(collections, backupFormat, request.query.restore !== "true", snapshot);
+    response.status(result.conflict ? 409 : 200).json(result);
+  } catch (error) { next(error); }
+});
+
 app.use("/api/import/json", requireSession, requireAdmin);
 app.post("/api/import/json", async (request, response, next) => {
   try {

@@ -1,26 +1,39 @@
+import { applyPurchasePatch, purchaseCollections } from "./purchasePatch.js";
+import { buildCollectionPatch } from "./collectionPatch.js";
 import { containsRemovedRecords, requestAdminDeletionPassword } from "./adminDeletionApproval";
 // Central PostgreSQL-only collection transport. No IndexedDB or LocalStorage writes.
 const apiRoot = import.meta.env.VITE_API_ROOT || "/api";
 const collectionRevisions = new Map();
 const snapshotRevisions = new WeakMap();
+const confirmedSnapshots = new Map();
 
-export async function readBrowserCollection(name, { updateRevision = true } = {}) {
+export async function readBrowserCollection(name, { updateRevision = true, cachedItems } = {}) {
+  const startingRevision = collectionRevisions.get(name);
+  const cachedRevision = snapshotRevisions.get(cachedItems);
+  // A delayed read must not roll back the revision of a newly saved transaction.
+  const canUpdateRevision = () => updateRevision && collectionRevisions.get(name) === startingRevision;
   const response = await fetch(`${apiRoot}/collections/${encodeURIComponent(name)}`, {
-    credentials: "include", cache: "no-store", headers: { "Cache-Control": "no-cache" },
+    credentials: "include", cache: "no-store", headers: {
+      "Cache-Control": "no-cache", ...(cachedRevision != null ? { "If-None-Match": `"${cachedRevision}"` } : {}),
+    },
   });
+  if (response.status === 304 && cachedRevision != null) return cachedItems;
   if (response.status === 304) throw new Error(`Unexpected cached response for ${name}.`);
   if (response.status === 404) {
-    if (updateRevision) collectionRevisions.set(name, "0");
+    const trackMissing = canUpdateRevision();
+    if (trackMissing) collectionRevisions.set(name, "0");
     const items = [];
-    if (updateRevision) snapshotRevisions.set(items, "0");
+    if (trackMissing) snapshotRevisions.set(items, "0");
+    if (trackMissing) confirmedSnapshots.set(name, items);
     return items;
   }
   if (!response.ok) throw new Error(`Central PostgreSQL API returned HTTP ${response.status} for ${name}.`);
   const record = await response.json();
   if (!Array.isArray(record.items)) throw new Error(`Invalid central data for ${name}.`);
-  if (updateRevision && record.revision != null) {
+  if (canUpdateRevision() && record.revision != null) {
     collectionRevisions.set(name, String(record.revision));
     snapshotRevisions.set(record.items, String(record.revision));
+    confirmedSnapshots.set(name, record.items);
   }
   return record.items;
 }
@@ -48,33 +61,41 @@ function mergeIndependentChanges(previous, proposed, latest) {
   return [...result.values()];
 }
 
-export async function writeBrowserCollection(name, items, previousItems = null, { rebase = true } = {}) {
+export async function writeBrowserCollection(name, items, previousItems = null, { adjustmentPatch, rebase = !adjustmentPatch } = {}) {
   if (!Array.isArray(items)) throw new Error("Collection payload must be an array.");
-  const revision = rebase ? collectionRevisions.get(name) : snapshotRevisions.get(previousItems);
+  const revision = snapshotRevisions.get(previousItems) ?? (rebase ? collectionRevisions.get(name) : undefined);
   if (revision == null) throw new Error(`Collection ${name} was not loaded from the server.`);
 
   const protectedCollection = ["salesRegister", "purchases", "purchaseItems", "products", "trashPurchases", "partyCashTransactions"].includes(name);
   const requiresPassword = protectedCollection && containsRemovedRecords(previousItems, items);
   const adminPassword = requiresPassword ? await requestAdminDeletionPassword() : null;
   if (requiresPassword && !adminPassword) throw new Error("حذف لغو شد. رمز ادمین لازم است.");
-  const put = (payload, version) => fetch(`${apiRoot}/collections/${encodeURIComponent(name)}`, {
+  const put = (body, version) => fetch(`${apiRoot}/collections/${encodeURIComponent(name)}`, {
     method: "PUT", credentials: "include",
     cache: "no-store",
     headers: { "Content-Type": "application/json", "If-Match": `"${version}"`, ...(adminPassword ? { "X-Admin-Password": adminPassword } : {}) },
-    body: JSON.stringify({ items: payload }),
+    body: JSON.stringify(body),
   });
   let payload = items;
+  let base = previousItems;
+  if (rebase && !snapshotRevisions.has(base)) {
+    base = confirmedSnapshots.get(name);
+    payload = mergeIndependentChanges(previousItems, items, base);
+    if (!payload) throw new Error(`Conflict in ${name}. Reload before saving.`);
+  }
   let version = revision;
   // A changed server revision is normal with multiple tabs/users. Rebase the
   // original user action, never overwrite another user's edit to the same ID.
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const response = await put(payload, version);
+    const patch = adjustmentPatch ? null : buildCollectionPatch(base, payload);
+    const response = await put(adjustmentPatch ? { adjustmentPatch } : patch ? { collectionPatch: patch } : { items: payload }, version);
     if (response.ok) {
       const record = await response.json();
       const savedItems = Array.isArray(record.items) ? record.items : payload;
       if (record.revision != null) {
         collectionRevisions.set(name, String(record.revision));
         snapshotRevisions.set(savedItems, String(record.revision));
+        confirmedSnapshots.set(name, savedItems);
       }
       return savedItems;
     }
@@ -101,6 +122,7 @@ export async function writeBrowserCollection(name, items, previousItems = null, 
       throw new Error(`Conflict in ${name}: a record was changed elsewhere. Reload to review it before saving.`);
     }
     payload = merged;
+    base = latest;
     version = nextRevision;
   }
   throw new Error(`Repeated concurrent edits to ${name}. Close other tabs and retry.`);
@@ -120,17 +142,17 @@ export async function mergeBrowserCollections() {
 }
 
 // Write all affected financial collections in a single PostgreSQL transaction.
-export async function writeAtomicFinanceBatch(changes) {
-  const entries = Object.entries(changes);
-  if (!entries.every(([name, items]) => Array.isArray(items) && collectionRevisions.has(name))) {
-    throw new Error("Please wait until all collections have loaded from PostgreSQL.");
-  }
+export async function writeAtomicFinanceBatch(changes, before) {
+  const entries = Object.entries(changes).map(([name, items]) => {
+    const revision = Number(loadedRevision(name, before[name]));
+    const collectionPatch = buildCollectionPatch(before[name], items);
+    return { name, revision, ...(collectionPatch ? { collectionPatch } : { items }) };
+  });
   let adminPassword = null;
-  const protectedNames = new Set(["salesRegister", "purchases", "purchaseItems", "products", "trashPurchases"]);
-  for (const [name, rows] of entries) {
+  const protectedNames = new Set(["salesRegister", "purchases", "purchaseItems", "products", "trashPurchases", "partyCashTransactions"]);
+  for (const { name } of entries) {
     if (!protectedNames.has(name)) continue;
-    const previous = await readBrowserCollection(name, { updateRevision: false });
-    if (containsRemovedRecords(previous, rows)) {
+    if (containsRemovedRecords(before[name], changes[name])) {
       adminPassword = await requestAdminDeletionPassword();
       if (!adminPassword) throw new Error("حذف لغو شد. رمز ادمین لازم است.");
       break;
@@ -139,23 +161,107 @@ export async function writeAtomicFinanceBatch(changes) {
   const response = await fetch(`${apiRoot}/collections/atomic-batch`, {
     method: "POST", credentials: "include", cache: "no-store",
     headers: { "Content-Type": "application/json", ...(adminPassword ? { "X-Admin-Password": adminPassword } : {}) },
-    body: JSON.stringify({ changes: entries.map(([name, items]) => ({
-      name, items, revision: Number(collectionRevisions.get(name)),
-    })) }),
+    body: JSON.stringify({ changes: entries }),
   });
   if (!response.ok) {
     const details = await response.json().catch(() => ({}));
     throw new Error(details.error || `Atomic save failed: HTTP ${response.status}`);
   }
   const result = await response.json();
+  for (const { name, revision, collectionPatch } of entries) {
+    if (Number(collectionRevisions.get(name)) !== revision) {
+      delete result.collections[name];
+    } else if (collectionPatch && result.collections[name]) {
+      result.collections[name].items = changes[name];
+    }
+  }
   publishServerCollections(result);
   return result;
+}
+
+function loadedRevision(name, rows) {
+  const revision = snapshotRevisions.get(rows);
+  if (revision == null || revision !== collectionRevisions.get(name)) {
+    throw new Error("اطلاعات تغییر کرده است. دوباره اقدام کنید.");
+  }
+  return revision;
+}
+
+export async function saveCustomerRecord(record, editing, customers) {
+  const name = "customerRegistry";
+  const revision = loadedRevision(name, customers);
+  const response = await fetch(`${apiRoot}/collections/${name}`, {
+    method: "PUT", credentials: "include",
+    headers: { "Content-Type": "application/json", "If-Match": `"${revision}"` },
+    body: JSON.stringify({ record, editing }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  if (collectionRevisions.get(name) !== revision) return;
+  const items = editing ? customers.map(row => row.id === record.id ? record : row) : [record, ...customers];
+  publishServerCollections({ collections: { [name]: { revision: result.revision, items } } });
+}
+
+export async function savePurchaseRecord(before, patch) {
+  const revisions = Object.fromEntries(purchaseCollections.map(name => [
+    name, Number(loadedRevision(name, before[name])),
+  ]));
+  const updated = applyPurchasePatch(before, patch);
+  if (!updated) throw new Error("اطلاعات خریداری تغییر کرده است. دوباره بررسی کنید.");
+  const headers = { "Content-Type": "application/json" };
+  if (patch.editing && containsRemovedRecords(before.purchaseItems, updated.purchaseItems)) {
+    const password = await requestAdminDeletionPassword();
+    if (!password) throw new Error("حذف لغو شد. رمز ادمین لازم است.");
+    headers["X-Admin-Password"] = password;
+  }
+  const response = await fetch(`${apiRoot}/collections/atomic-batch`, {
+    method: "POST", credentials: "include", headers,
+    body: JSON.stringify({ purchasePatch: { ...patch, revisions } }),
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (response.status === 409) throw new Error("اطلاعات تغییر کرده است. خریداری ثبت نشد. لطفاً معلومات را دوباره بررسی کنید.");
+    throw new Error(result.error || "Unable to save purchase.");
+  }
+  const collections = {};
+  for (const name of purchaseCollections) {
+    const record = result.collections[name];
+    if (record && Number(collectionRevisions.get(name)) === revisions[name]) {
+      collections[name] = { revision: record.revision, items: updated[name] };
+    }
+  }
+  publishServerCollections({ collections });
+}
+
+export async function saveSaleRecord({ sale, movements, editing, sales, stock, nextSales, nextStock }) {
+  const salesRevision = loadedRevision("salesRegister", sales);
+  const stockRevision = loadedRevision("stockMovements", stock);
+  const response = await fetch(`${apiRoot}/collections/atomic-batch`, {
+    method: "POST", credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ salePatch: { sale, movements, editing, salesRevision: Number(salesRevision), stockRevision: Number(stockRevision) } }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  const collections = {};
+  for (const [name, revision, items] of [
+    ["salesRegister", salesRevision, nextSales],
+    ["stockMovements", stockRevision, nextStock],
+  ]) {
+    if (result.collections[name] && collectionRevisions.get(name) === revision) {
+      collections[name] = { ...result.collections[name], items };
+    }
+  }
+  publishServerCollections({ collections });
 }
 
 export function publishServerCollections(result) {
   for (const [name, record] of Object.entries(result.collections || {})) {
     collectionRevisions.set(name, String(record.revision));
-    if (Array.isArray(record.items)) snapshotRevisions.set(record.items, String(record.revision));
+    if (Array.isArray(record.items)) {
+      snapshotRevisions.set(record.items, String(record.revision));
+      confirmedSnapshots.set(name, record.items);
+    }
     window.dispatchEvent(new CustomEvent("app-json-collection-updated", {
       detail: { name, items: record.items, internal: false },
     }));
